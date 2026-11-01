@@ -207,6 +207,24 @@ const GlobeView: React.FC = () => {
             </button>
           )}
 
+          {/*
+            The previous renderer — the three.js volumetric clouds and terrain — still exists,
+            but was reachable only by typing ?view=legacy. Something that can only be found by
+            knowing the URL is not really there, so it gets a door.
+
+            Navigating by full page load rather than router state is deliberate: the two views
+            run different WebGL engines and swapping them in place loses the context.
+          */}
+          <button
+            onClick={() => {
+              window.location.href = `${window.location.pathname}?view=legacy`;
+            }}
+            title="Open the previous version: three.js volumetric clouds and terrain"
+            className="mt-1 px-2.5 py-2 rounded-lg border backdrop-blur-md text-left text-[10px] font-semibold tracking-wider bg-[#0b111c]/85 text-slate-400 border-white/10 hover:text-white transition-colors"
+          >
+            PREVIOUS VIEW
+          </button>
+
           {mode === 'nasa' && (
             <div className="bg-[#0b111c]/85 backdrop-blur-md border border-white/10 rounded-lg px-2 py-1.5">
               <div className="text-[9px] uppercase tracking-wider text-slate-500 mb-1">Date</div>
@@ -823,6 +841,16 @@ export default function App() {
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#07090E] select-none">
+      {/* The way back. Bottom-left, away from the control clusters this view keeps top-right. */}
+      <button
+        onClick={() => {
+          window.location.href = window.location.pathname;
+        }}
+        className="absolute bottom-3 left-3 z-50 px-3 py-2 rounded-lg border border-white/10 bg-[#0b111c]/85 backdrop-blur-md text-[10px] font-semibold tracking-wider text-slate-300 hover:text-white transition-colors"
+      >
+        &larr; CESIUM GLOBE
+      </button>
+
       {/* 1. Full-Screen 3D Topographic Simulation for Northern Iraq & Kurdistan */}
       <WeatherSimulationView
         chunks={chunks}
