@@ -3,7 +3,9 @@ import {
   AboutPanel, Clock, ClockColumn, Legend, MAP_IDS, MapMenu, OVERLAYS, OverlaysPanel, PanelId, PlaceCard, ScaleBar, SearchPanel,
   SettingsPanel, ToolButtons, mapTitle, overlaysFor, positionText
 } from './components/MapUi';
-import type { MapApi, Measuring, Place } from './components/WeatherMap';
+import type { MapApi, Measuring } from './components/WeatherMap';
+import type { Place } from './services/places';
+import { dayMonthText, direction, monthText, setLang, t as tr } from './services/i18n';
 import { isoDaysAgo, photoCloudDate } from './services/baseMaps';
 import { ECMWF_CREDIT, newestRun } from './services/ecmwf';
 import { FORECAST_CREDIT, forecastTimes } from './services/forecast';
@@ -41,6 +43,7 @@ export const GlobeView: React.FC = () => {
   const [map, setMapId] = useState<MapId>(startMap);
   const [overlays, setOverlays] = useState<ReadonlySet<OverlayId>>(() => new Set(overlaysFor(startMap)));
   const [settings, setSettings] = useState(savedSettings);
+  setLang(settings.lang); // before anything below reads a text
   const [panel, setPanel] = useState<PanelId>(null);
   const [place, setPlace] = useState<Place | null>(null);
   const [view, setView] = useState<View>(start);
@@ -183,7 +186,7 @@ export const GlobeView: React.FC = () => {
       const down = day > HD_FIRST;
       return [
         { part: 'year', text: day.slice(0, 4), up, down },
-        { part: 'month', text: d.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }), up, down },
+        { part: 'month', text: monthText(d, 'UTC'), up, down },
         { part: 'day', text: String(d.getUTCDate()), up, down }
       ];
     }
@@ -195,11 +198,11 @@ export const GlobeView: React.FC = () => {
     const down = time !== null && time > list[0];
     const hour = settings.hour12 ? show({ hour: 'numeric', hour12: true }).toUpperCase() : show({ hour: '2-digit' });
     return [
-      { part: 'day', text: d ? show({ day: 'numeric', month: 'short' }) : '–', up, down },
+      { part: 'day', text: d ? dayMonthText(d, zone) : '–', up, down },
       { part: 'hour', text: d ? hour : '–', up, down },
       { part: 'minute', text: d ? String(d.getUTCMinutes()).padStart(2, '0') : '–', up: up && family !== 'forecast', down: down && family !== 'forecast' }
     ];
-  }, [family, day, time, known, settings.utc, settings.hour12]);
+  }, [family, day, time, known, settings.utc, settings.hour12, settings.lang]);
 
   const toLatest = () => {
     setPlaying(false);
@@ -213,7 +216,7 @@ export const GlobeView: React.FC = () => {
     setOverlays((old) => {
       // Keep what the visitor switched on by hand where the new map can show it.
       const defaults = overlaysFor(next);
-      const own: OverlayId[] = ['fires', 'night', 'grid', 'crosshair'];
+      const own: OverlayId[] = ['kurdistan', 'fires', 'night', 'grid', 'crosshair'];
       const kept = own.filter((id) => old.has(id) && OVERLAYS.find((o) => o.id === id)?.on(next));
       return new Set([...defaults, ...kept]);
     });
@@ -249,7 +252,7 @@ export const GlobeView: React.FC = () => {
       ({ coords }) => {
         setLocating(false);
         api.current?.flyTo(coords.longitude, coords.latitude, 8);
-        setPlace({ name: 'Your location', lon: coords.longitude, lat: coords.latitude });
+        setPlace({ name: tr('Your location'), lon: coords.longitude, lat: coords.latitude });
       },
       () => {
         setLocating(false);
@@ -293,7 +296,8 @@ export const GlobeView: React.FC = () => {
   }, [view, map]);
   useEffect(() => {
     document.title = `${mapTitle(map)} | OpenEarth`;
-  }, [map]);
+    document.documentElement.lang = settings.lang;
+  }, [map, settings.lang]);
 
   const onView = useCallback((v: View, metresPerPixel: number) => {
     setView(v);
@@ -341,6 +345,7 @@ export const GlobeView: React.FC = () => {
         <div className={`flex flex-col min-h-0 ${panel === 'overlays' ? 'justify-end' : ''}`}>
           {panel === 'search' && (
             <SearchPanel
+              lang={settings.lang}
               onPick={(hit) => {
                 api.current?.flyTo(hit.lon, hit.lat, hit.storm ? 5 : 8);
                 setPanel(null);
@@ -349,7 +354,7 @@ export const GlobeView: React.FC = () => {
             />
           )}
           {panel === 'settings' && <SettingsPanel settings={settings} onChange={changeSettings} />}
-          {panel === 'about' && <AboutPanel />}
+          {panel === 'about' && <AboutPanel lang={settings.lang} />}
           {panel === 'overlays' && <OverlaysPanel map={map} on={overlays} globe={settings.globe} onToggle={toggle} />}
           {!panel && place && <PlaceCard place={place} settings={settings} onClose={() => setPlace(null)} />}
         </div>
@@ -369,19 +374,19 @@ export const GlobeView: React.FC = () => {
         {measure.kind ? (
           <div className="oe-panel rounded-xl pointer-events-auto px-3 py-2 flex items-center gap-2 text-[14px]">
             <span className="px-1 font-semibold tabular-nums">
-              {measure.text || (measure.points ? 'Add another point' : 'Click the map to add points')}
+              {measure.text || tr(measure.points ? 'Add another point' : 'Click the map to add points')}
             </span>
-            <button className="h-8 px-3 rounded-full bg-white/15 hover:bg-white/25" onClick={() => startMeasure(null)}>{measure.done ? 'Close' : 'Cancel'}</button>
+            <button className="h-8 px-3 rounded-full bg-white/15 hover:bg-white/25" onClick={() => startMeasure(null)}>{tr(measure.done ? 'Close' : 'Cancel')}</button>
             {!measure.done && measure.points > 0 && (
               <>
-                <button className="h-8 px-3 rounded-full bg-white/15 hover:bg-white/25" onClick={() => api.current?.undoMeasure()}>Undo</button>
-                <button className="h-8 px-3 rounded-full bg-white text-slate-900" onClick={onMeasureDone}>Done</button>
+                <button className="h-8 px-3 rounded-full bg-white/15 hover:bg-white/25" onClick={() => api.current?.undoMeasure()}>{tr('Undo')}</button>
+                <button className="h-8 px-3 rounded-full bg-white text-slate-900" onClick={onMeasureDone}>{tr('Done')}</button>
               </>
             )}
           </div>
         ) : (
           <>
-            {problem && <div role="status" className="oe-panel rounded-full px-3 py-1 text-[13px]">{problem}</div>}
+            {problem && <div role="status" className="oe-panel rounded-full px-3 py-1 text-[13px]" dir={direction()}>{tr(problem)}</div>}
             <Clock
               columns={columns}
               onStep={step}

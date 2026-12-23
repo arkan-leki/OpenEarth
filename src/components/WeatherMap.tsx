@@ -12,15 +12,12 @@ import { MapId, OverlayId, Settings, View, isForecast, unitOf, valueText } from 
 import { KINDS, darkness, seenByMeteosat } from '../services/radarClassify';
 import { RADAR_BOUNDS, RADAR_MAX_ZOOM, RadarLayer, identifyWeather, prepareLive, radarTileUrl, registerRadarTiles } from '../services/radarTiles';
 import { measuredRain, modelRain, rainAt, rainReady, rainSourceAt, RainSource, registerRain } from '../services/rainTiles';
+import { City, Place, cityName, dataUrl, loadCities } from '../services/places';
+import { Lang, direction, isRtl, t as tr } from '../services/i18n';
 import { startWind } from '../services/windParticles';
 
 maplibregl.setWorkerUrl(workerUrl);
 
-export interface Place {
-  name: string;
-  lon: number;
-  lat: number;
-}
 export interface MapApi {
   zoom: (by: number) => void;
   flyTo: (lon: number, lat: number, zoom: number) => void;
@@ -57,7 +54,6 @@ const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
 const GIBS = 'https://gibs.earthdata.nasa.gov';
 const raster = (tiles: string, tileSize: number, maxzoom: number, more: Partial<maplibregl.RasterSourceSpecification> = {}) =>
   ({ type: 'raster', tiles: [tiles], tileSize, maxzoom, ...more }) as maplibregl.RasterSourceSpecification;
-const dataUrl = (file: string) => new URL(`data/${file}`, document.baseURI).href;
 
 const LIVE_MAX_ZOOM = 5;
 const radarSource = (layer: RadarLayer, time: number, meteosatOnly: boolean) =>
@@ -74,31 +70,6 @@ const CITY_FILTER = [
   6, ['>=', POP, 8e4], 7, ['>=', POP, 2.5e4], 8, true
 ];
 const TEXT = { 'text-color': '#ffffff', 'text-halo-color': 'rgba(10,14,20,0.85)', 'text-halo-width': 1.4 };
-
-interface City extends Place {
-  pop: number;
-}
-/** Cities of the world, with the denser list for Iraq and its neighbours. Capitals count for more. */
-async function loadCities(): Promise<City[]> {
-  const [world, region] = await Promise.all(
-    ['ne_50m_populated_places_simple.geojson', 'places_middle_east.geojson'].map((f) => fetch(dataUrl(f)).then((r) => r.json()))
-  );
-  type Raw = { properties: Record<string, number | string>; geometry: { coordinates: LonLat } };
-  const read = (f: Raw): City => ({
-    name: String(f.properties.name),
-    pop: Number(f.properties.pop ?? f.properties.pop_max ?? 0) * (Number(f.properties.adm0cap) === 1 ? 4 : 1),
-    lon: f.geometry.coordinates[0],
-    lat: f.geometry.coordinates[1]
-  });
-  const worldwide = (world.features as Raw[]).map(read);
-  const near = new Map(worldwide.map((c) => [c.name, c]));
-  // Both lists have the big cities of the region: keep the one that knows its capitals.
-  const extra = (region.features as Raw[]).map(read).filter((c) => {
-    const same = near.get(c.name);
-    return !same || Math.abs(same.lon - c.lon) + Math.abs(same.lat - c.lat) > 1;
-  });
-  return [...worldwide, ...extra].sort((a, b) => b.pop - a.pop);
-}
 
 function drawDot(): ImageData {
   const c = document.createElement('canvas');
@@ -172,6 +143,11 @@ function addVectorLayers(map: maplibregl.Map): void {
       paint: { 'line-color': '#fff', 'line-width': ['interpolate', ['linear'], ['zoom'], 2, width, 7, width * 1.7], 'line-opacity': 0.65 }
     });
   }
+  // A wide dark line under a bright one, so that it shows on every map.
+  geojson('kurdistan', dataUrl('kurdistan.geojson'));
+  const outline = ['==', ['get', 'kind'], 'line'];
+  layer({ id: 'kurdistan-under', type: 'line', source: 'kurdistan', filter: outline, layout: { 'line-join': 'round' }, paint: { 'line-color': '#14202b', 'line-width': 4.4, 'line-opacity': 0.45 } });
+  layer({ id: 'kurdistan', type: 'line', source: 'kurdistan', filter: outline, layout: { 'line-join': 'round' }, paint: { 'line-color': '#ffc928', 'line-width': 2 } });
   geojson('grid');
   layer({ id: 'grid', type: 'line', source: 'grid', paint: { 'line-color': '#fff', 'line-width': 0.6, 'line-opacity': 0.4 } });
   layer({ id: 'grid-names', type: 'symbol', source: 'grid', layout: text({ 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-size': 10, 'symbol-spacing': 420 }), paint: TEXT });
@@ -186,6 +162,11 @@ function addVectorLayers(map: maplibregl.Map): void {
     filter: ['<=', ['get', 'z'], ['+', ['zoom'], 1.3]],
     layout: text({ 'text-field': ['upcase', ['get', 'name']], 'text-size': 11, 'text-letter-spacing': 0.12, 'text-max-width': 7, 'text-padding': 6 }),
     paint: { ...TEXT, 'text-color': 'rgba(255,255,255,0.82)' }
+  });
+  layer({
+    id: 'kurdistan-name', type: 'symbol', source: 'kurdistan', minzoom: 3, maxzoom: 7, filter: ['==', ['get', 'kind'], 'name'],
+    layout: text({ 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 15, 'text-allow-overlap': true }),
+    paint: { ...TEXT, 'text-color': '#ffd75e' }
   });
   map.addImage('dot', drawDot(), { pixelRatio: 2 });
   geojson('cities');
@@ -220,6 +201,8 @@ function addVectorLayers(map: maplibregl.Map): void {
   layer({ id: 'measure-line', type: 'line', source: 'measure', filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': '#fff', 'line-width': 2.4 } });
   layer({ id: 'measure-points', type: 'circle', source: 'measure', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5, 'circle-color': '#2f8bff', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
 }
+
+const nameIn = (lang: Lang) => (lang === 'en' ? ['get', 'name'] : ['coalesce', ['get', lang], ['get', 'name']]) as maplibregl.ExpressionSpecification;
 
 /** Live tiles on screen, for downloading the next frames of the loop early. */
 function visibleTiles(map: maplibregl.Map) {
@@ -364,8 +347,18 @@ export const WeatherMap: React.FC<Props> = (props) => {
   }, []);
 
   useEffect(() => {
-    if (map) setData(map, 'cities', collection(cities.map((c) => feature('Point', [c.lon, c.lat], { name: c.name, pop: c.pop }))));
-  }, [map, cities]);
+    if (map) setData(map, 'cities', collection(cities.map((c) => feature('Point', [c.lon, c.lat], { name: cityName(c, settings.lang), pop: c.pop }))));
+  }, [map, cities, settings.lang]);
+
+  useEffect(() => {
+    if (!map) return;
+    const own = nameIn(settings.lang);
+    map.setLayoutProperty('kurdistan-name', 'text-field', own);
+    map.setLayoutProperty('countries', 'text-field', ['upcase', own]);
+    // Arabic letters are joined: no spaces between them.
+    map.setLayoutProperty('countries', 'text-letter-spacing', isRtl(settings.lang) ? 0 : 0.12);
+    map.setLayoutProperty('countries', 'text-size', isRtl(settings.lang) ? 13 : 11);
+  }, [map, settings.lang]);
 
   useEffect(() => {
     map?.setProjection({ type: settings.globe ? 'globe' : 'mercator' });
@@ -547,6 +540,8 @@ export const WeatherMap: React.FC<Props> = (props) => {
     for (const id of ['cities', 'countries']) map.setLayoutProperty(id, 'visibility', visible(labels && !(id === 'cities' && showValues)));
     map.setLayoutProperty('values', 'visibility', visible(showValues));
     for (const id of ['borders', 'coast']) map.setLayoutProperty(id, 'visibility', visible(overlays.has('borders')));
+    for (const id of ['kurdistan', 'kurdistan-under']) map.setLayoutProperty(id, 'visibility', visible(overlays.has('kurdistan')));
+    map.setLayoutProperty('kurdistan-name', 'visibility', visible(overlays.has('kurdistan') && labels));
     setData(map, 'grid', overlays.has('grid') ? coordinateGrid() : collection([]));
   }, [map, labels, showValues, overlays]);
 
@@ -566,7 +561,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
       if (value === null) continue;
       taken.push({ x, y: at.y });
       if (def.quantity === 'rain' && value < 0.1) {
-        out.push(feature('Point', [city.lon, city.lat], { name: city.name, pill: 'dot' }));
+        out.push(feature('Point', [city.lon, city.lat], { name: cityName(city, settings.lang), pill: 'dot' }));
         continue;
       }
       const uv = shownField.id === 'wind-speed' ? shownField.raw(city.lon, city.lat) : null;
@@ -575,7 +570,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
       const text = valueText(def.quantity, value, settings);
       const pill = `pill-${shownField.id}-${text}-${arrow?.toFixed(1) ?? ''}`;
       if (!map.hasImage(pill)) map.addImage(pill, drawPill(text, colourOf(shownField.id, value), arrow), { pixelRatio: 2 });
-      out.push(feature('Point', [city.lon, city.lat], { name: city.name, pill }));
+      out.push(feature('Point', [city.lon, city.lat], { name: cityName(city, settings.lang), pill }));
     }
     setData(map, 'values', collection(out));
   }, [map, showValues, shownField, cities, moved, settings]);
@@ -632,17 +627,18 @@ export const WeatherMap: React.FC<Props> = (props) => {
         label.textContent = `${valueText(quantity, v, s)}${quantity === 'temperature' || quantity === 'percent' ? '' : ` ${unitOf(quantity, s)}`}`;
         popup.setLngLat(e.lngLat).addTo(map);
       } else if (m === 'radar' && t !== null) {
-        label.textContent = 'Checking…';
+        label.dir = direction();
+        label.textContent = tr('Checking…');
         popup.setLngLat(e.lngLat).addTo(map);
         const wet = await rainAt(lng, lat, t, clickState.current.rainModel).catch(() => null);
         if (asked !== clicks) return; // a later click has moved the label
-        const rainText = !wet ? 'No rain data here' : wet.rate < 0.1 ? `No rain (${wet.from})` : `${wet.snow ? 'Snow' : 'Rain'} ${wet.rate.toFixed(1)} mm/h (${wet.from})`;
+        const rainText = !wet ? tr('No rain data here') : wet.rate < 0.1 ? `${tr('No rain')} (${tr(wet.from)})` : `${tr(wet.snow ? 'Snow' : 'Rain')} \u2066${wet.rate.toFixed(1)} mm/h\u2069 (${tr(wet.from)})`;
         label.textContent = rainText;
         if (seenByMeteosat(lng, lat) <= 0.5) return;
         const reading = await identifyWeather(lng, lat, new Date(t)).catch(() => null);
         if (asked !== clicks) return;
         const name = KINDS.find((k) => k.id === reading?.kind)?.label;
-        if (name) label.textContent = `${rainText}. ${name}${reading?.metres ? `, top about ${(reading.metres / 1000).toFixed(1)} km` : ''}`;
+        if (name) label.textContent = `${rainText}. ${tr(name)}${reading?.metres ? `${isRtl(s.lang) ? '،' : ','} ${tr('top about')} \u2066${(reading.metres / 1000).toFixed(1)} km\u2069` : ''}`;
       }
     };
     const pointer = (e: maplibregl.MapMouseEvent) => {
@@ -721,7 +717,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
       {error && (
         <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#0b1a2c] p-6 text-center">
           <div>
-            <div className="font-semibold text-[15px] mb-2">The map could not start</div>
+            <div className="font-semibold text-[15px] mb-2">{tr('The map could not start')}</div>
             <div className="text-[13px] text-white/70">{error}</div>
           </div>
         </div>

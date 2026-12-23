@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Check, ChevronDown, ChevronUp, CloudRain, Crosshair, Droplets, Flame, Gauge, Grid3x3, Info, Layers, LocateFixed, LucideIcon,
-  MapPin, Menu, Minus, Moon, Pause, Play, Plus, Radar, Ruler, Satellite, Search, Settings as Gear, SkipForward, Spline, SquareDashed,
+  MapPin, MapPinned, Menu, Minus, Moon, Pause, Play, Plus, Radar, Ruler, Satellite, Search, Settings as Gear, SkipForward, Spline, SquareDashed,
   Cloudy, Tag, Thermometer, Tornado, Wind, X
 } from 'lucide-react';
 import { FIELDS, gradientOf } from '../services/forecast';
@@ -9,7 +9,9 @@ import { Storm, activeStorms } from '../services/mapFeatures';
 import { MapId, OverlayId, Settings, View, convert, isForecast, unitOf } from '../services/maps';
 import { KINDS } from '../services/radarClassify';
 import { RAIN_GRADIENT, RAIN_TICKS, SNOW_GRADIENT } from '../services/rainTiles';
-import type { Measuring, Place } from './WeatherMap';
+import { Lang, LANGS, direction, t, weekdayText } from '../services/i18n';
+import { Place, cityName, searchCities } from '../services/places';
+import type { Measuring } from './WeatherMap';
 
 /** Dark see-through surface shared by every control; solid when the visitor prefers that. */
 const PANEL = 'oe-panel rounded-xl text-white shadow-lg shadow-black/20';
@@ -32,7 +34,7 @@ export const MAP_IDS = ENTRIES.flatMap((e) => e.options.map((o) => o.id));
 const entryOf = (map: MapId) => ENTRIES.find((e) => e.options.some((o) => o.id === map)) as Entry;
 export function mapTitle(map: MapId): string {
   const e = entryOf(map);
-  return e.options.length === 1 ? e.label : `${e.label}: ${e.options.find((o) => o.id === map)?.label}`;
+  return e.options.length === 1 ? t(e.label) : `${t(e.label)}: ${t(e.options.find((o) => o.id === map)?.label ?? '')}`;
 }
 
 export const MapMenu: React.FC<{ map: MapId; onMap: (map: MapId) => void }> = ({ map, onMap }) => {
@@ -45,7 +47,7 @@ export const MapMenu: React.FC<{ map: MapId; onMap: (map: MapId) => void }> = ({
   };
   const group = (title: string | null, entries: Entry[]) => (
     <>
-      {title && <div className="px-[18px] pt-3 pb-1 text-[11px] font-semibold tracking-[0.1em] text-white/60">{title}</div>}
+      {title && <div className="px-[18px] pt-3 pb-1 text-[11px] font-semibold tracking-[0.1em] rtl:tracking-normal text-white/60">{t(title)}</div>}
       {entries.map((e) => {
         const active = e === current;
         return (
@@ -56,7 +58,7 @@ export const MapMenu: React.FC<{ map: MapId; onMap: (map: MapId) => void }> = ({
               className={`mx-2 my-px h-9 px-2.5 flex items-center gap-3 rounded-full text-[15px] font-medium transition-colors ${active ? 'bg-white/25' : 'hover:bg-white/10'}`}
             >
               <e.icon size={18} strokeWidth={2.2} />
-              {e.label}
+              {t(e.label)}
             </button>
             {active && e.options.length > 1 && e.options.map((o) => (
               <button
@@ -66,7 +68,7 @@ export const MapMenu: React.FC<{ map: MapId; onMap: (map: MapId) => void }> = ({
                 className={`mx-2 h-8 px-2.5 flex items-center gap-3 rounded-full text-[14px] transition-colors hover:text-white ${o.id === map ? 'text-white' : 'text-white/55'}`}
               >
                 <span className="w-[18px] flex justify-center">{o.id === map && <Check size={16} strokeWidth={2.6} />}</span>
-                {o.label}
+                {t(o.label)}
               </button>
             ))}
           </React.Fragment>
@@ -87,12 +89,12 @@ export const MapMenu: React.FC<{ map: MapId; onMap: (map: MapId) => void }> = ({
           <span className="block font-medium">EARTH</span>
         </span>
       </div>
-      <div className={`${PANEL} pointer-events-auto w-[172px] flex flex-col min-h-0 ${open ? 'pb-2.5' : ''}`}>
+      <div dir={direction()} className={`${PANEL} pointer-events-auto w-[172px] flex flex-col min-h-0 ${open ? 'pb-2.5' : ''}`}>
         <button onClick={() => setOpen(!open)} aria-expanded={open} className="h-9 px-[18px] flex items-center justify-between shrink-0">
           {open ? (
-            <span className="text-[11px] font-semibold tracking-[0.1em] text-white/60">LIVE MAPS</span>
+            <span className="text-[11px] font-semibold tracking-[0.1em] rtl:tracking-normal text-white/60">{t('LIVE MAPS')}</span>
           ) : (
-            <span className="flex items-center gap-2 text-[13px] font-medium truncate"><Menu size={16} />{current.label}</span>
+            <span className="flex items-center gap-2 text-[13px] font-medium truncate"><Menu size={16} />{t(current.label)}</span>
           )}
           {open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
         </button>
@@ -111,8 +113,8 @@ export const MapMenu: React.FC<{ map: MapId; onMap: (map: MapId) => void }> = ({
 export type PanelId = 'search' | 'settings' | 'about' | 'overlays' | null;
 const Round: React.FC<{ title: string; onClick: () => void; active?: boolean; children: React.ReactNode }> = ({ title, onClick, active, children }) => (
   <button
-    title={title}
-    aria-label={title}
+    title={t(title)}
+    aria-label={t(title)}
     aria-pressed={active}
     onClick={onClick}
     className={`w-10 h-10 flex items-center justify-center transition-colors ${active ? 'bg-white/25' : 'hover:bg-white/15'}`}
@@ -180,6 +182,7 @@ export const OVERLAYS: Overlay[] = [
   { id: 'labels', label: 'Labels', key: 'L', icon: Tag, on: always },
   { id: 'values', label: 'City Values', key: 'E', icon: Thermometer, on: (m) => m !== 'hd' },
   { id: 'borders', label: 'Border Lines', key: 'B', icon: Minus, on: always },
+  { id: 'kurdistan', label: 'Kurdistan Border', key: 'K', icon: MapPinned, on: always },
   { id: 'night', label: 'Night Boundary', key: 'N', icon: Moon, on: (m) => m !== 'hd' },
   { id: 'grid', label: 'Coordinate Grid', key: 'G', icon: Grid3x3, on: always },
   { id: 'crosshair', label: 'Crosshair', key: 'C', icon: Crosshair, on: always }
@@ -194,8 +197,8 @@ export function overlaysFor(map: MapId): OverlayId[] {
 }
 
 const Side: React.FC<{ title: string; className?: string; children: React.ReactNode }> = ({ title, className = '', children }) => (
-  <section aria-label={title} className={`${PANEL} pointer-events-auto w-[270px] max-w-[calc(100vw-70px)] max-h-full flex flex-col ${className}`}>
-    <h2 className="px-4 pt-3 pb-2 text-[16px] font-semibold shrink-0">{title}</h2>
+  <section dir={direction()} aria-label={t(title)} className={`${PANEL} pointer-events-auto w-[270px] max-w-[calc(100vw-70px)] max-h-full flex flex-col ${className}`}>
+    <h2 className="px-4 pt-3 pb-2 text-[16px] font-semibold shrink-0">{t(title)}</h2>
     <div className="overflow-y-auto oe-scroll px-2 pb-2 min-h-0">{children}</div>
   </section>
 );
@@ -210,7 +213,7 @@ export const OverlaysPanel: React.FC<{ map: MapId; on: ReadonlySet<OverlayId>; g
         className={`w-full h-9 px-2 flex items-center gap-3 rounded-lg text-[14px] hover:bg-white/10 ${on.has(o.id) ? '' : 'text-white/50'}`}
       >
         <o.icon size={18} />
-        <span className="flex-1 text-left">{o.label}</span>
+        <span className="flex-1 text-start">{t(o.label)}</span>
         <kbd className="hidden sm:flex w-5 h-5 items-center justify-center rounded border border-white/30 text-[11px] font-sans">{o.key}</kbd>
       </button>
     ))}
@@ -223,8 +226,8 @@ function Choice<T extends string | number | boolean>({ label, value, options, on
 }) {
   return (
     <div className="px-2 py-1.5">
-      <div className="text-[12px] text-white/65 mb-1">{label}</div>
-      <div role="group" aria-label={label} className="flex rounded-full bg-black/25 p-0.5">
+      <div className="text-[12px] text-white/65 mb-1">{t(label)}</div>
+      <div role="group" aria-label={t(label)} className="flex rounded-full bg-black/25 p-0.5">
         {options.map(([v, text]) => (
           <button
             key={text}
@@ -232,7 +235,7 @@ function Choice<T extends string | number | boolean>({ label, value, options, on
             onClick={() => onChange(v)}
             className={`flex-1 h-7 rounded-full text-[13px] font-medium transition-colors ${v === value ? 'bg-white text-slate-900' : 'text-white/75 hover:text-white'}`}
           >
-            {text}
+            <bdi>{t(text)}</bdi>
           </button>
         ))}
       </div>
@@ -242,6 +245,7 @@ function Choice<T extends string | number | boolean>({ label, value, options, on
 
 export const SettingsPanel: React.FC<{ settings: Settings; onChange: (part: Partial<Settings>) => void }> = ({ settings: s, onChange }) => (
   <Side title="Settings">
+    <Choice<Lang> label="Language" value={s.lang} options={LANGS} onChange={(lang) => onChange({ lang })} />
     <Choice label="Time zone" value={s.utc} options={[[false, 'Local'], [true, 'UTC']]} onChange={(utc) => onChange({ utc })} />
     <Choice label="Time format" value={s.hour12} options={[[false, '24-hour'], [true, '12-hour']]} onChange={(hour12) => onChange({ hour12 })} />
     <Choice label="Animation speed" value={s.speed} options={[['slow', 'Slow'], ['medium', 'Medium'], ['fast', 'Fast']]} onChange={(speed) => onChange({ speed })} />
@@ -253,15 +257,39 @@ export const SettingsPanel: React.FC<{ settings: Settings; onChange: (part: Part
   </Side>
 );
 
-export const AboutPanel: React.FC = () => (
+/** Each paragraph: its first word in bold, then the text. */
+const ABOUT: Record<Lang, Array<[string, string]>> = {
+  en: [
+    ['Live', 'joins five weather satellites, every 10 minutes. Europe, Africa and the Americas are photographs by day. Asia and the Indian Ocean are infrared clouds over a still map. Pictures of the Americas can be one to two hours old.'],
+    ['HD', 'is one sharp NASA photo of each place per day.'],
+    ['Radar', 'is rain and snow measured by ground radars, every 10 minutes for two hours. Where no radar reaches, such as Iraq and Iran, EUMETSAT satellites and the forecast model fill in together. Earlier hours come from NASA satellites. Radars that show interference instead of rain are ignored. Click the map to see the rate and the cloud type.'],
+    ['Rain & Clouds', "uses the European model (ECMWF), without radar. Past hours are corrected with EUMETSAT clouds and rain and NASA's satellite record; coming hours are the forecast alone."],
+    ['Other forecasts', "come from Canada's 15 km world model, ten days ahead."],
+    ['Kurdistan Border', 'is approximate. It follows the edges of provinces and districts; no official border exists. Switch it on under Map Overlays.']
+  ],
+  ckb: [
+    ['ڕاستەوخۆ', 'وێنەی پێنج مانگی دەستکردی کەشوهەوا پێکەوە دەبەستێت، هەر ١٠ خولەک جارێک. وێنەی ئەوروپا و ئەفریقا و ئەمریکا بە ڕۆژ فۆتۆن. ئاسیا و زەریای هیندی هەوری ژێر سوورن لەسەر نەخشەیەکی جێگیر. وێنەکانی ئەمریکا لەوانەیە یەک بۆ دوو کاتژمێر کۆن بن.'],
+    ['وردبینی بەرز', 'ڕۆژی یەک فۆتۆی ڕوونی ناسایە بۆ هەر شوێنێک.'],
+    ['ڕادار', 'باران و بەفرە کە ڕاداری زەوی پێواویەتی، هەر ١٠ خولەک جارێک بۆ دوو کاتژمێر. لەو شوێنانەی ڕادار نایانگاتێ، وەک عێراق و ئێران، مانگە دەستکردەکانی EUMETSAT و مۆدێلی پێشبینی پێکەوە پڕی دەکەنەوە. کاتژمێرە کۆنترەکان لە مانگە دەستکردەکانی ناساوەن. ئەو ڕادارانەی لەبری باران تێکچوون پیشان دەدەن پشتگوێ دەخرێن. کرتە لە نەخشەکە بکە بۆ بینینی بڕی باران و جۆری هەور.'],
+    ['باران و هەور', 'مۆدێلی ئەوروپی (ECMWF) بەکاردەهێنێت، بەبێ ڕادار. کاتژمێرەکانی ڕابردوو بە هەور و بارانی EUMETSAT و تۆماری ناسا ڕاست دەکرێنەوە. کاتژمێرەکانی داهاتوو تەنیا پێشبینین.'],
+    ['پێشبینییەکانی تر', 'لە مۆدێلی جیهانیی ١٥ کیلۆمەتریی کەنەداوەن، بۆ دە ڕۆژی داهاتوو.'],
+    ['سنووری کوردستان', 'نزیکەییە. بە پێی لێواری پارێزگا و قەزاکانە؛ سنوورێکی فەرمی نییە. لە چینەکانی نەخشە دەتوانیت پێی بکەیت.']
+  ],
+  ar: [
+    ['مباشر', 'يجمع صور خمسة أقمار صناعية للطقس كل 10 دقائق. أوروبا وأفريقيا والأمريكتان صور فوتوغرافية في النهار. آسيا والمحيط الهندي سحب بالأشعة تحت الحمراء فوق خريطة ثابتة. قد يصل عمر صور الأمريكتين إلى ساعة أو ساعتين.'],
+    ['عالي الدقة', 'صورة واضحة واحدة من ناسا لكل مكان في اليوم.'],
+    ['الرادار', 'مطر وثلج تقيسهما الرادارات الأرضية كل 10 دقائق لمدة ساعتين. حيث لا يصل الرادار، مثل العراق وإيران، تكمل أقمار EUMETSAT ونموذج التوقعات الصورة معًا. الساعات الأقدم من أقمار ناسا. يتم تجاهل الرادارات التي تُظهر تشويشًا بدل المطر. انقر على الخريطة لرؤية شدة المطر ونوع السحب.'],
+    ['المطر والغيوم', 'تستخدم النموذج الأوروبي (ECMWF) من دون رادار. تُصحح الساعات الماضية بسحب وأمطار EUMETSAT وسجل ناسا. الساعات القادمة توقعات فقط.'],
+    ['التوقعات الأخرى', 'من النموذج العالمي الكندي بدقة 15 كم، لعشرة أيام قادمة.'],
+    ['حدود كردستان', 'تقريبية. تتبع حواف المحافظات والأقضية، ولا توجد حدود رسمية. يمكنك إظهارها من طبقات الخريطة.']
+  ]
+};
+export const AboutPanel: React.FC<{ lang: Lang }> = ({ lang }) => (
   <Side title="About OpenEarth">
     <div className="px-2 pb-2 text-[13px] leading-relaxed text-white/85 space-y-2.5">
-      <p><b>Live</b> joins five weather satellites, every 10 minutes. Europe, Africa and the Americas are photographs by day. Asia and the Indian Ocean are infrared clouds over a still map. Pictures of the Americas can be one to two hours old.</p>
-      <p><b>HD</b> is one sharp NASA photo of each place per day.</p>
-      <p><b>Radar</b> is rain and snow measured by ground radars, every 10 minutes for two hours. Where no radar reaches, such as Iraq and Iran, EUMETSAT satellites and the forecast model fill in together. Earlier hours come from NASA satellites. Click the map to see the rate and the cloud type. <b>Rain &amp; Clouds</b> uses the European model (ECMWF), without radar. Past hours are corrected with EUMETSAT clouds and rain and NASA's satellite record; coming hours are the forecast alone. Radars that show interference instead of rain are ignored.</p>
-      <p><b>Forecasts</b> come from Canada's 15 km world model, ten days ahead.</p>
-      <p className="text-white/60">Data: EUMETSAT, NASA GIBS, NOAA, JMA, Environment and Climate Change Canada, ECMWF, RainViewer, Open-Meteo, GDACS. Map: Esri, Maxar, Natural Earth.</p>
-      <a href="?view=legacy" className="inline-block underline underline-offset-2">Open the older 3D cloud view</a>
+      {ABOUT[lang].map(([name, text]) => <p key={name}><b>{name}</b> {text}</p>)}
+      <p dir="ltr" className="text-white/60">Data: EUMETSAT, NASA GIBS, NOAA, JMA, Environment and Climate Change Canada, ECMWF, RainViewer, Open-Meteo, GDACS. Map: Esri, Maxar, Natural Earth. Place names: Wikidata. Districts of Iraq and Syria: OCHA (CC BY 3.0 IGO).</p>
+      <a href="?view=legacy" className="inline-block underline underline-offset-2">{t('Open the older 3D cloud view')}</a>
     </div>
   </Side>
 );
@@ -271,7 +299,7 @@ interface Hit extends Place {
   detail: string;
   storm?: boolean;
 }
-export const SearchPanel: React.FC<{ onPick: (hit: Hit) => void }> = ({ onPick }) => {
+export const SearchPanel: React.FC<{ lang: Lang; onPick: (hit: Hit) => void }> = ({ lang, onPick }) => {
   const [text, setText] = useState('');
   const [hits, setHits] = useState<Hit[]>([]);
   const [state, setState] = useState<'idle' | 'busy' | 'none' | 'failed'>('idle');
@@ -288,14 +316,16 @@ export const SearchPanel: React.FC<{ onPick: (hit: Hit) => void }> = ({ onPick }
     setState('busy');
     const timer = window.setTimeout(async () => {
       try {
-        const [places, storms] = await Promise.all([
-          fetch(`https://geocoding-api.open-meteo.com/v1/search?count=7&name=${encodeURIComponent(query)}`, { signal: abort.signal }).then((r) => r.json()),
+        const [own, places, storms] = await Promise.all([
+          searchCities(query).catch(() => []),
+          fetch(`https://geocoding-api.open-meteo.com/v1/search?count=7&language=${lang === 'ar' ? 'ar' : 'en'}&name=${encodeURIComponent(query)}`, { signal: abort.signal }).then((r) => r.json()),
           activeStorms().catch((): Storm[] => [])
         ]);
         type Found = { name: string; admin1?: string; country?: string; longitude: number; latitude: number };
         const found: Hit[] = [
           ...storms.filter((s) => s.name.toLowerCase().includes(query.toLowerCase())).map((s) => ({ ...s, storm: true })),
-          ...((places.results ?? []) as Found[]).map((p) => ({ name: p.name, detail: [p.admin1, p.country].filter(Boolean).join(', '), lon: p.longitude, lat: p.latitude }))
+          ...own.map((c) => ({ name: cityName(c, lang), detail: lang === 'en' ? '' : c.name, lon: c.lon, lat: c.lat })),
+          ...((places.results ?? []) as Found[]).filter((p) => !own.some((c) => Math.abs(c.lon - p.longitude) + Math.abs(c.lat - p.latitude) < 0.1)).map((p) => ({ name: p.name, detail: [p.admin1, p.country].filter(Boolean).join(', '), lon: p.longitude, lat: p.latitude }))
         ];
         setHits(found);
         setState(found.length ? 'idle' : 'none');
@@ -307,22 +337,22 @@ export const SearchPanel: React.FC<{ onPick: (hit: Hit) => void }> = ({ onPick }
       window.clearTimeout(timer);
       abort.abort();
     };
-  }, [text]);
+  }, [text, lang]);
   const note = { idle: '', busy: 'Searching…', none: 'Nothing found. Check the spelling.', failed: 'Search is not answering. Try again.' }[state];
   return (
-    <section aria-label="Search" className={`${PANEL} pointer-events-auto w-[330px] max-w-[calc(100vw-70px)] p-2`}>
+    <section dir={direction()} aria-label={t('Search')} className={`${PANEL} pointer-events-auto w-[330px] max-w-[calc(100vw-70px)] p-2`}>
       <form onSubmit={(e) => { e.preventDefault(); if (hits[0]) onPick(hits[0]); }}>
         <input
           ref={input}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Find a place or storm…"
-          aria-label="Find a place or storm"
+          placeholder={t('Find a place or storm…')}
+          aria-label={t('Find a place or storm…')}
           className="w-full h-9 px-3 rounded-lg bg-black/25 text-[15px] placeholder:text-white/50 outline-none focus:ring-2 focus:ring-white/40"
         />
       </form>
       {hits.map((h) => (
-        <button key={`${h.name}${h.lon}${h.lat}`} onClick={() => onPick(h)} className="w-full px-2 py-1.5 flex items-center gap-2.5 rounded-lg text-left hover:bg-white/10">
+        <button key={`${h.name}${h.lon}${h.lat}`} onClick={() => onPick(h)} className="w-full px-2 py-1.5 flex items-center gap-2.5 rounded-lg text-start hover:bg-white/10">
           {h.storm ? <Tornado size={17} /> : <MapPin size={17} />}
           <span className="min-w-0">
             <span className="block text-[14px] truncate">{h.name}</span>
@@ -330,7 +360,7 @@ export const SearchPanel: React.FC<{ onPick: (hit: Hit) => void }> = ({ onPick }
           </span>
         </button>
       ))}
-      {note && !hits.length && <div className="px-2 pt-2 text-[13px] text-white/65">{note}</div>}
+      {note && !hits.length && <div className="px-2 pt-2 text-[13px] text-white/65">{t(note)}</div>}
     </section>
   );
 };
@@ -353,10 +383,10 @@ export const Clock: React.FC<{
   onLatest: () => void;
   loading: boolean;
 }> = ({ columns, onStep, playing, onPlay, atLatest, onLatest, loading }) => (
-  <div className={`${PANEL} pointer-events-auto relative h-[70px] px-2.5 flex items-center overflow-hidden`} role="group" aria-label="Time">
+  <div className={`${PANEL} pointer-events-auto relative h-[70px] px-2.5 flex items-center overflow-hidden`} role="group" aria-label={t('Time')}>
     {loading && <div className="oe-loading absolute inset-x-0 top-0 h-0.5" />}
     {onPlay && (
-      <button onClick={onPlay} aria-label={playing ? 'Pause' : 'Play'} title={playing ? 'Pause (Space)' : 'Play (Space)'} className="w-10 h-14 flex items-center justify-center">
+      <button onClick={onPlay} aria-label={t(playing ? 'Pause' : 'Play')} title={t(playing ? 'Pause' : 'Play')} className="w-10 h-14 flex items-center justify-center">
         {playing ? <Pause size={24} fill="currentColor" strokeWidth={0} /> : <Play size={24} fill="currentColor" strokeWidth={0} />}
       </button>
     )}
@@ -383,7 +413,7 @@ export const Clock: React.FC<{
         </div>
       </React.Fragment>
     ))}
-    <button onClick={onLatest} disabled={atLatest} aria-label="Go to now" title="Go to now" className="w-9 h-14 flex items-center justify-center disabled:opacity-30">
+    <button onClick={onLatest} disabled={atLatest} aria-label={t('Go to now')} title={t('Go to now')} className="w-9 h-14 flex items-center justify-center disabled:opacity-30">
       <SkipForward size={18} fill="currentColor" />
     </button>
   </div>
@@ -397,7 +427,7 @@ const RainScale: React.FC = () => (
       {RAIN_TICKS.map((t) => <span key={t}>{t}</span>)}
       <span />
     </span>
-    <span className="px-2 text-slate-800 [text-shadow:none] leading-[22px]" style={{ backgroundImage: SNOW_GRADIENT }}>Snow</span>
+    <span className="px-2 text-slate-800 [text-shadow:none] leading-[22px]" style={{ backgroundImage: SNOW_GRADIENT }}>{t('Snow')}</span>
   </div>
 );
 
@@ -405,7 +435,7 @@ export const Legend: React.FC<{ map: MapId; rain: boolean; types: boolean; past:
   if (map === 'precipitation') {
     return (
       <div className="space-y-1">
-        <div className="oe-panel inline-block text-white rounded-md px-2 py-0.5 text-[11px]">{past ? 'Past: satellites and model' : 'Forecast'}</div>
+        <div className="oe-panel inline-block text-white rounded-md px-2 py-0.5 text-[11px]">{t(past ? 'Past: satellites and model' : 'Forecast')}</div>
         <RainScale />
       </div>
     );
@@ -418,7 +448,7 @@ export const Legend: React.FC<{ map: MapId; rain: boolean; types: boolean; past:
             {KINDS.filter((k) => k.id !== 'clear').map((k) => (
               <span key={k.id} className="flex items-center gap-1.5 whitespace-nowrap">
                 <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: `rgb(${k.rgb.join(',')})` }} />
-                {k.label.split(/ [/(]/)[0]}
+                {t(k.label).split(/ [/(]/)[0]}
               </span>
             ))}
           </div>
@@ -489,30 +519,31 @@ export const PlaceCard: React.FC<{ place: Place; settings: Settings; onClose: ()
   }, [place]);
   const temp = (v: number) => `${Math.round(convert('temperature', v, s))}°`.replace('-', '−');
   return (
-    <section aria-label={`Weather in ${place.name}`} className={`${PANEL} pointer-events-auto w-[270px] max-w-[calc(100vw-70px)] p-4`}>
+    <section dir={direction()} aria-label={place.name} className={`${PANEL} pointer-events-auto w-[270px] max-w-[calc(100vw-70px)] p-4`}>
       <div className="flex items-start justify-between">
         <h2 className="text-[17px] font-semibold leading-tight">{place.name}</h2>
-        <button onClick={onClose} aria-label="Close" className="-mt-1.5 -mr-2 w-9 h-9 flex items-center justify-center"><X size={18} /></button>
+        <button onClick={onClose} aria-label={t('Close')} className="-mt-1.5 -me-2 w-9 h-9 flex items-center justify-center"><X size={18} /></button>
       </div>
-      {!data && <p className="mt-1 text-[13px] text-white/65">{failed ? 'The forecast is not answering. Try again soon.' : 'Loading…'}</p>}
+      {!data && <p className="mt-1 text-[13px] text-white/65">{t(failed ? 'The forecast is not answering. Try again soon.' : 'Loading…')}</p>}
       {data && (
         <>
           <div className="mt-1 flex items-end gap-3">
             <span className="text-[38px] font-semibold leading-none tabular-nums">{temp(data.current.temperature_2m)}</span>
             <span className="text-[13px] leading-snug text-white/80">
-              {sky(data.current.weather_code)}<br />
-              Wind {Math.round(convert('speed', data.current.wind_speed_10m, s))} {s.wind}, humidity {data.current.relative_humidity_2m}%
+              {t(sky(data.current.weather_code))}<br />
+              {t('Wind')} <bdi>{Math.round(convert('speed', data.current.wind_speed_10m, s))} {s.wind}</bdi><br />
+              {t('Humidity')} <bdi>{data.current.relative_humidity_2m}%</bdi>
             </span>
           </div>
           <table className="mt-3 w-full text-[13px] tabular-nums">
             <tbody>
               {data.daily.time.map((day, n) => (
                 <tr key={day} className="h-6">
-                  <td className="font-medium">{n === 0 ? 'Today' : new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })}</td>
-                  <td className="text-white/70">{sky(data.daily.weather_code[n])}</td>
-                  <td className="text-right text-sky-300">{data.daily.precipitation_sum[n] >= 0.5 ? `${Math.round(data.daily.precipitation_sum[n])} mm` : ''}</td>
-                  <td className="text-right w-9">{temp(data.daily.temperature_2m_max[n])}</td>
-                  <td className="text-right w-9 text-white/55">{temp(data.daily.temperature_2m_min[n])}</td>
+                  <td className="font-medium whitespace-nowrap pe-2">{n === 0 ? t('Today') : weekdayText(new Date(`${day}T12:00:00Z`), 'UTC')}</td>
+                  <td className="text-white/70">{t(sky(data.daily.weather_code[n]))}</td>
+                  <td className="text-end text-sky-300 whitespace-nowrap ps-1"><bdi>{data.daily.precipitation_sum[n] >= 0.5 ? `${Math.round(data.daily.precipitation_sum[n])} mm` : ''}</bdi></td>
+                  <td className="text-end w-9">{temp(data.daily.temperature_2m_max[n])}</td>
+                  <td className="text-end w-9 text-white/55">{temp(data.daily.temperature_2m_min[n])}</td>
                 </tr>
               ))}
             </tbody>

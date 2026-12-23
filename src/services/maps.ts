@@ -1,13 +1,15 @@
 import type { FieldId } from './forecast';
+import type { Lang } from './i18n';
 
 /** What the app can show, and the choices a visitor can make. No map engine in here. */
 export type MapId = 'live' | 'hd' | 'radar' | FieldId;
 export type OverlayId =
-  | 'rain' | 'types' | 'wind' | 'isobars' | 'fires' | 'storms' | 'labels' | 'borders' | 'values' | 'night' | 'grid' | 'crosshair';
+  | 'rain' | 'types' | 'wind' | 'isobars' | 'fires' | 'storms' | 'labels' | 'borders' | 'kurdistan' | 'values' | 'night' | 'grid' | 'crosshair';
 
 export const isForecast = (map: MapId): map is FieldId => map !== 'live' && map !== 'hd' && map !== 'radar';
 
 export interface Settings {
+  lang: Lang;
   utc: boolean;
   hour12: boolean;
   speed: 'slow' | 'medium' | 'fast';
@@ -18,7 +20,7 @@ export interface Settings {
   globe: boolean;
 }
 export const DEFAULT_SETTINGS: Settings = {
-  utc: false, hour12: false, speed: 'medium', loopHours: 12, temperature: 'C', wind: 'km/h', opaque: false, globe: false
+  lang: 'en', utc: false, hour12: false, speed: 'medium', loopHours: 12, temperature: 'C', wind: 'km/h', opaque: false, globe: false
 };
 
 export type Quantity = 'rain' | 'speed' | 'temperature' | 'percent' | 'pressure';

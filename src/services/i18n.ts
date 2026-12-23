@@ -1,0 +1,152 @@
+/** The languages of the app. English texts are the keys, so a missing translation shows in English. */
+export type Lang = 'en' | 'ckb' | 'ar';
+export const LANGS: Array<[Lang, string]> = [['en', 'English'], ['ckb', 'کوردی'], ['ar', 'العربية']];
+
+type Words = Record<string, [ckb: string, ar: string]>;
+const WORDS: Words = {
+  // Maps
+  Satellite: ['مانگی دەستکرد', 'القمر الصناعي'],
+  Live: ['ڕاستەوخۆ', 'مباشر'],
+  HD: ['وردبینی بەرز', 'عالي الدقة'],
+  Radar: ['ڕادار', 'الرادار'],
+  'Rain & Clouds': ['باران و هەور', 'المطر والغيوم'],
+  Wind: ['با', 'الرياح'],
+  'Wind Speed': ['خێرایی با', 'سرعة الرياح'],
+  'Wind Gusts': ['ڕەشەبا', 'هبات الرياح'],
+  Temperature: ['پلەی گەرما', 'درجة الحرارة'],
+  Actual: ['ڕاستەقینە', 'الفعلية'],
+  'Feels Like': ['هەستپێکراو', 'المحسوسة'],
+  Humidity: ['شێ', 'الرطوبة'],
+  Relative: ['ڕێژەیی', 'النسبية'],
+  'Dew Point': ['خاڵی شەونم', 'نقطة الندى'],
+  'Wet Bulb': ['گەرمای تەڕ', 'الحرارة الرطبة'],
+  Pressure: ['پەستان', 'الضغط'],
+  'LIVE MAPS': ['نەخشەی ڕاستەوخۆ', 'خرائط مباشرة'],
+  'FORECAST MAPS': ['نەخشەی پێشبینی', 'خرائط التوقعات'],
+  // Tools
+  Search: ['گەڕان', 'بحث'],
+  Settings: ['ڕێکخستنەکان', 'الإعدادات'],
+  About: ['دەربارە', 'حول'],
+  'Measure distance': ['پێوانی دووری', 'قياس المسافة'],
+  'Measure area': ['پێوانی ڕووبەر', 'قياس المساحة'],
+  'Show your location': ['شوێنی خۆت پیشان بدە', 'إظهار موقعك'],
+  'Map overlays': ['چینەکانی نەخشە', 'طبقات الخريطة'],
+  'Zoom in': ['نزیککردنەوە', 'تكبير'],
+  'Zoom out': ['دوورخستنەوە', 'تصغير'],
+  // Overlays
+  'Map Overlays': ['چینەکانی نەخشە', 'طبقات الخريطة'],
+  Rain: ['باران', 'المطر'],
+  'Cloud Types, Fog, Dust': ['جۆری هەور، تەم، تۆز', 'أنواع الغيوم والضباب والغبار'],
+  'Wind Animation': ['جووڵەی با', 'حركة الرياح'],
+  'Pressure Lines': ['هێڵەکانی پەستان', 'خطوط الضغط'],
+  'Active Fires': ['ئاگرە چالاکەکان', 'الحرائق النشطة'],
+  'Tropical Systems': ['گەردەلوولەکان', 'الأعاصير المدارية'],
+  Labels: ['ناوەکان', 'الأسماء'],
+  'City Values': ['نرخی شارەکان', 'قيم المدن'],
+  'Border Lines': ['سنوورەکان', 'خطوط الحدود'],
+  'Kurdistan Border': ['سنووری کوردستان', 'حدود كردستان'],
+  'Night Boundary': ['سنووری شەو', 'حد الليل'],
+  'Coordinate Grid': ['تۆڕی هێڵەکان', 'شبكة الإحداثيات'],
+  Crosshair: ['نیشانەی ناوەڕاست', 'علامة المركز'],
+  // Settings
+  Language: ['زمان', 'اللغة'],
+  'Time zone': ['کاتی ناوچە', 'المنطقة الزمنية'],
+  Local: ['ناوخۆیی', 'محلي'],
+  'Time format': ['شێوازی کات', 'صيغة الوقت'],
+  '24-hour': ['٢٤ کاتژمێر', '24 ساعة'],
+  '12-hour': ['١٢ کاتژمێر', '12 ساعة'],
+  'Animation speed': ['خێرایی جووڵە', 'سرعة الحركة'],
+  Slow: ['هێواش', 'بطيء'],
+  Medium: ['مامناوەند', 'متوسط'],
+  Fast: ['خێرا', 'سريع'],
+  'Satellite loop, hours': ['ماوەی فیلمی مانگی دەستکرد، کاتژمێر', 'مدة عرض القمر الصناعي بالساعات'],
+  'Wind speed': ['خێرایی با', 'سرعة الرياح'],
+  'Map shape': ['شێوەی نەخشە', 'شكل الخريطة'],
+  Flat: ['تەخت', 'مسطح'],
+  Globe: ['گۆی زەوی', 'كرة أرضية'],
+  Panels: ['پەنجەرەکان', 'اللوحات'],
+  'See-through': ['ڕوون', 'شفافة'],
+  Solid: ['پڕ', 'معتمة'],
+  // Search and places
+  'Find a place or storm…': ['شوێنێک یان گەردەلوولێک بدۆزەرەوە…', 'ابحث عن مكان أو عاصفة…'],
+  'Searching…': ['دەگەڕێت…', 'جارٍ البحث…'],
+  'Nothing found. Check the spelling.': ['هیچ نەدۆزرایەوە. ڕێنووسەکە بپشکنە.', 'لا توجد نتائج. تحقق من الكتابة.'],
+  'Search is not answering. Try again.': ['گەڕان وەڵام ناداتەوە. دووبارە هەوڵ بدەوە.', 'البحث لا يستجيب. حاول مرة أخرى.'],
+  Today: ['ئەمڕۆ', 'اليوم'],
+  Close: ['داخستن', 'إغلاق'],
+  'Loading…': ['بارکردن…', 'جارٍ التحميل…'],
+  'The forecast is not answering. Try again soon.': ['پێشبینی وەڵام ناداتەوە. دواتر هەوڵ بدەوە.', 'التوقعات لا تستجيب. حاول لاحقًا.'],
+  'Your location': ['شوێنی تۆ', 'موقعك'],
+  humidity: ['شێ', 'الرطوبة'],
+  Clear: ['ساماڵ', 'صافٍ'],
+  'Partly cloudy': ['نیمچە هەور', 'غائم جزئيًا'],
+  Cloudy: ['هەور', 'غائم'],
+  Fog: ['تەم', 'ضباب'],
+  Drizzle: ['نمەباران', 'رذاذ'],
+  Snow: ['بەفر', 'ثلج'],
+  Showers: ['ڕێژنە', 'زخات مطر'],
+  'Snow showers': ['ڕێژنەی بەفر', 'زخات ثلج'],
+  Thunderstorm: ['هەورەتریشقە', 'عاصفة رعدية'],
+  // Clock, legend, measuring
+  Time: ['کات', 'الوقت'],
+  Play: ['لێدان', 'تشغيل'],
+  Pause: ['وەستان', 'إيقاف'],
+  'Go to now': ['بڕۆ بۆ ئێستا', 'الانتقال إلى الآن'],
+  'Past: satellites and model': ['ڕابردوو: مانگی دەستکرد و مۆدێل', 'الماضي: أقمار صناعية ونموذج'],
+  Forecast: ['پێشبینی', 'توقعات'],
+  'Add another point': ['خاڵێکی تر دابنێ', 'أضف نقطة أخرى'],
+  'Click the map to add points': ['کرتە لە نەخشەکە بکە بۆ دانانی خاڵ', 'انقر على الخريطة لإضافة نقاط'],
+  Cancel: ['هەڵوەشاندنەوە', 'إلغاء'],
+  Undo: ['گەڕانەوە', 'تراجع'],
+  Done: ['تەواو', 'تم'],
+  // Messages on the map
+  'Checking…': ['دەپشکنرێت…', 'جارٍ التحقق…'],
+  'No rain data here': ['لێرە زانیاریی باران نییە', 'لا توجد بيانات مطر هنا'],
+  'No rain': ['باران نییە', 'لا مطر'],
+  'ground radar': ['ڕاداری زەوی', 'رادار أرضي'],
+  'NASA satellites': ['مانگە دەستکردەکانی ناسا', 'أقمار ناسا الصناعية'],
+  'satellite and model, no usable radar here': ['مانگی دەستکرد و مۆدێل، لێرە ڕاداری بەکەڵک نییە', 'قمر صناعي ونموذج، لا رادار صالح هنا'],
+  'Storm / very tall cloud': ['زریان / هەوری زۆر بەرز', 'عاصفة / سحابة شاهقة'],
+  'High cloud (ice)': ['هەوری بەرز (سەهۆڵ)', 'سحب عالية (جليد)'],
+  'Mid-level cloud': ['هەوری مامناوەند', 'سحب متوسطة'],
+  'Low cloud': ['هەوری نزم', 'سحب منخفضة'],
+  'Fog / very low cloud': ['تەم / هەوری زۆر نزم', 'ضباب / سحب منخفضة جدًا'],
+  'Dust / haze': ['تۆز / خۆڵبارین', 'غبار / عجاج'],
+  'top about': ['بەرزی نزیکەی', 'القمة نحو'],
+  'The forecast service is not answering': ['خزمەتگوزاریی پێشبینی وەڵام ناداتەوە', 'خدمة التوقعات لا تستجيب'],
+  'The satellite service is not answering': ['خزمەتگوزاریی مانگی دەستکرد وەڵام ناداتەوە', 'خدمة الأقمار الصناعية لا تستجيب'],
+  'No forecast numbers for this hour': ['بۆ ئەم کاتژمێرە ژمارەی پێشبینی نییە', 'لا توجد أرقام توقعات لهذه الساعة'],
+  'This browser cannot share a location': ['ئەم وێبگەڕە ناتوانێت شوێن هاوبەش بکات', 'هذا المتصفح لا يستطيع مشاركة الموقع'],
+  'Location was not shared': ['شوێن هاوبەش نەکرا', 'لم تتم مشاركة الموقع'],
+  'The map could not start': ['نەخشەکە دەستی پێ نەکرد', 'تعذر بدء الخريطة'],
+  'About OpenEarth': ['دەربارەی OpenEarth', 'حول OpenEarth'],
+  'Open the older 3D cloud view': ['کردنەوەی دیمەنی کۆنی هەوری سێ ڕەهەندی', 'فتح عرض الغيوم ثلاثي الأبعاد القديم']
+};
+
+let lang: Lang = 'en';
+/** Set by the page before anything draws, from the visitor's settings. */
+export function setLang(next: Lang): void {
+  lang = next;
+}
+export const t = (text: string): string => (lang === 'en' ? text : (WORDS[text]?.[lang === 'ckb' ? 0 : 1] ?? text));
+export const isRtl = (of: Lang): boolean => of !== 'en';
+export const direction = (): 'rtl' | 'ltr' => (isRtl(lang) ? 'rtl' : 'ltr');
+
+const MONTHS = [
+  'کانوونی دووەم', 'شوبات', 'ئازار', 'نیسان', 'ئایار', 'حوزەیران', 'تەممووز', 'ئاب', 'ئەیلوول', 'تشرینی یەکەم', 'تشرینی دووەم', 'کانوونی یەکەم'
+];
+const DAYS = ['یەکشەممە', 'دووشەممە', 'سێشەممە', 'چوارشەممە', 'پێنجشەممە', 'هەینی', 'شەممە'];
+// Browsers do not know Kurdish dates. Iraq's Arabic month names are the ones used in the region.
+const LOCALE = { en: 'en-GB', ckb: 'en-GB', ar: 'ar-IQ-u-nu-latn' };
+const zoned = (date: Date, zone: string | undefined) => {
+  const part = (options: Intl.DateTimeFormatOptions) => date.toLocaleString('en-US', { ...options, timeZone: zone });
+  return { month: Number(part({ month: 'numeric' })) - 1, day: Number(part({ day: 'numeric' })), week: part({ weekday: 'short' }) };
+};
+export function monthText(date: Date, zone?: string): string {
+  return lang === 'ckb' ? MONTHS[zoned(date, zone).month] : date.toLocaleDateString(LOCALE[lang], { month: lang === 'en' ? 'short' : 'long', timeZone: zone });
+}
+export const dayMonthText = (date: Date, zone?: string): string => `${zoned(date, zone).day} ${monthText(date, zone)}`;
+export function weekdayText(date: Date, zone?: string): string {
+  if (lang !== 'ckb') return date.toLocaleDateString(LOCALE[lang], { weekday: lang === 'en' ? 'short' : 'long', timeZone: zone });
+  return DAYS[['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(zoned(date, zone).week)];
+}
