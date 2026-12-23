@@ -1,32 +1,141 @@
 # OpenEarth
 
-A live weather map of the world that runs in the browser, on phones too.
-Site: https://arkan-leki.github.io/OpenEarth/
+A live weather map of the whole world, in the browser. Satellite pictures, radar, rain,
+wind and temperature on one map, in English, Kurdish and Arabic. No account, no API key
+and no server of its own.
 
-- **Live maps:** satellite pictures and radar
-- **Forecast maps:** rain and clouds, wind, temperature, humidity, pressure
-- **Languages:** English, Kurdish (Sorani), Arabic
-- **Overlays:** borders, city values, fires, tropical systems and more. The Kurdistan border
-  is approximate and off by default.
+**[Open the map](https://arkan-leki.github.io/OpenEarth/)**
 
-## Run it
+![Live satellite picture of North America with a large storm over the Atlantic](docs/screenshots/satellite.jpg)
+
+## Screenshots
+
+| Radar | Rain & Clouds |
+| --- | --- |
+| ![Radar rain over Europe at night](docs/screenshots/radar.jpg) | ![Rain and clouds over Europe and North Africa](docs/screenshots/rain.jpg) |
+| **Wind** | **Temperature** |
+| ![Wind speed and moving streaks over the North Atlantic](docs/screenshots/wind.jpg) | ![Temperature over Europe, Africa and Asia](docs/screenshots/temperature.jpg) |
+
+Kurdish menus and place names, with the optional Kurdistan border switched on:
+
+![Temperature map in Kurdish with the Kurdistan border](docs/screenshots/kurdish.jpg)
+
+## The maps
+
+| Map | What it shows | Source |
+| --- | --- | --- |
+| Satellite, Live | Five weather satellites joined, every 10 minutes | EUMETSAT, NOAA, JMA through NASA GIBS |
+| Satellite, HD | One sharp photo of each place per day | NASA GIBS |
+| Radar | Measured rain and snow, every 10 minutes for the last two hours, with cloud types, fog and dust | RainViewer, EUMETSAT; NASA IMERG for older hours |
+| Rain & Clouds | Ten-day forecast without radar; past hours corrected with satellites | ECMWF IFS, EUMETSAT, NASA |
+| Wind, Temperature, Humidity, Pressure | Ten-day forecast from a 15 km world model | Environment and Climate Change Canada (GDPS) |
+
+Wind has speed and gusts. Temperature has actual and feels like. Humidity has relative
+humidity, dew point and wet bulb.
+
+## Features
+
+- **Time control:** step through past and coming hours, or play them as a film.
+- **Click the map** for the rain rate and cloud type; click a city for its forecast.
+- **Search** for a place or a tropical storm, in Latin or Arabic script.
+- **Day and night:** the night side darkens, with city lights on the satellite, radar and rain maps.
+- **Measure** a distance or an area.
+- **Settings:** language, time zone, clock, units, animation speed, flat map or globe.
+- **Links:** the address holds the place and map, for example
+  `#view=36.2,44,6z/map=radar` (latitude, longitude, zoom).
+
+### Overlays and keys
+
+| Key | Overlay | Key | Overlay |
+| --- | --- | --- | --- |
+| R | Rain | E | City values |
+| T | Cloud types, fog, dust | B | Border lines |
+| W | Wind animation | K | Kurdistan border |
+| I | Pressure lines | N | Night boundary |
+| F | Active fires | G | Coordinate grid |
+| S | Tropical systems | C | Crosshair |
+| L | Labels | Space | Play or pause |
+
+Some overlays exist only on some maps.
+
+### Languages
+
+English is the default. Kurdish (Sorani) and Arabic are in Settings, with right-to-left
+panels. Places without a Kurdish or Arabic name in the data stay in English. The texts are
+in [`src/services/i18n.ts`](src/services/i18n.ts); corrections are welcome.
+
+### The Kurdistan border
+
+It is off by default and approximate: it follows the edges of chosen provinces and
+districts. No official border exists.
+
+## Run it yourself
+
+You need Node.js 20.19 or newer.
 
 ```bash
+git clone https://github.com/arkan-leki/OpenEarth.git
+cd OpenEarth
 npm install
 npm run dev      # http://localhost:3000
-npm run build    # production build in dist/
-npm run lint     # type check
 ```
 
-A push to `main` publishes the site with GitHub Pages.
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Development server |
+| `npm run build` | Production build in `dist/` |
+| `npm run preview` | Serve the production build |
+| `npm run lint` | Type check |
 
-## Data
+The build is plain static files, so any web host works. A push to `main` publishes this
+site through GitHub Pages.
 
-EUMETSAT, NASA GIBS, NOAA, JMA, Environment and Climate Change Canada, ECMWF, RainViewer,
-Open-Meteo, GDACS. Map: Esri, Maxar, Natural Earth. Place names: Wikidata.
-Districts of Iraq and Syria: OCHA (CC BY 3.0 IGO).
+## How it works
+
+Built with React 19, TypeScript, Vite, Tailwind CSS and MapLibre GL.
+
+The browser downloads weather data straight from the public services. Only the area on
+screen is loaded, and more detail comes in when you zoom. For the forecasts it downloads
+the numbers, not pictures, so the colours and city values are made here. Satellite and
+radar pictures are sorted into rain, cloud, fog and dust in background workers.
+
+| Path | Contents |
+| --- | --- |
+| `src/GlobeView.tsx` | The page: chosen map, time, settings |
+| `src/components/WeatherMap.tsx` | The map and its layers |
+| `src/components/MapUi.tsx` | Menus and panels |
+| `src/services/liveTile.ts` | Joins the five satellites |
+| `src/services/rainTiles.ts`, `radarClassify.ts` | Radar rain, cloud types |
+| `src/services/ecmwf.ts`, `joinedRain.ts` | Rain & Clouds |
+| `src/services/forecast.ts` | Wind, temperature, humidity, pressure |
+| `src/services/places.ts`, `i18n.ts` | Cities, search, languages |
+| `public/data/` | Coastlines, borders, place names |
+
+## Limits
+
+- Ground radar does not reach everywhere. In Iraq and Iran, for example, satellites and the
+  forecast model fill in, which is less exact.
+- Live pictures of the Americas can be one to two hours old.
+- Asia and the Indian Ocean have infrared clouds over a still map, not photographs.
+- When one of the public services is down, the maps that use it stop updating.
+- Do not use it for decisions about safety. Follow your national weather service.
 
 ## The older 3D view
 
-The three.js view of Kurdistan with volumetric clouds is on the `3d-view` branch. Run it
-there and open `http://localhost:3000/?view=legacy`. It needs a strong graphics card.
+An earlier three.js view of Kurdistan with volumetric clouds is on the
+[`3d-view`](https://github.com/arkan-leki/OpenEarth/tree/3d-view) branch. Run that branch and
+open `http://localhost:3000/?view=legacy`. It needs a strong graphics card.
+
+## Data credits
+
+- **Weather:** EUMETSAT, NASA GIBS, NOAA, JMA, Environment and Climate Change Canada,
+  ECMWF (CC BY 4.0), [RainViewer](https://www.rainviewer.com/), Open-Meteo, GDACS
+- **Map:** Esri, Maxar, Natural Earth
+- **Place names:** Wikidata (CC0)
+- **Districts of Iraq and Syria:** OCHA (CC BY 3.0 IGO)
+
+## License
+
+The code is under the [MIT License](LICENSE). The weather data, pictures and map data are
+not: they belong to the providers above and keep their own terms. Check those terms before
+you use them commercially.
