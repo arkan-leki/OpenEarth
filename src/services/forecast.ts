@@ -1,6 +1,7 @@
 import * as maplibregl from 'maplibre-gl';
 import { ecmwfGrids } from './ecmwf';
 import { joinRain } from './joinedRain';
+import { NIGHT_LIGHT, darkness } from './radarClassify';
 import { RAIN, snowColour } from './rainTiles';
 
 /**
@@ -364,8 +365,9 @@ function paintTile(field: Field, z: number, x: number, y: number): ImageData {
   const span = box.east - box.west;
   const col0 = new Int32Array(SIZE);
   const colF = new Float32Array(SIZE);
+  const lonOf = (c: number) => ((x * SIZE + c + 0.5) / world) * 360 - 180;
   for (let c = 0; c < SIZE; c++) {
-    const lon = ((x * SIZE + c + 0.5) / world) * 360 - 180;
+    const lon = lonOf(c);
     const at = ((((lon - box.west) % 360) + 360) % 360 / span) * box.cols - 0.5;
     const i = Math.floor(at);
     col0[c] = at > box.cols ? -2 : Math.min(box.cols - 2, Math.max(0, i));
@@ -406,8 +408,9 @@ function paintTile(field: Field, z: number, x: number, y: number): ImageData {
       const l = lutIndex(def, value);
       const snowRgb = snowColour(value);
       const share = wet / alpha;
+      const dark = cloud > 0.01 ? darkness(lonOf(c), lat, field.time) : 0;
       for (let k = 0; k < 3; k++) {
-        d[i + k] = (lut[l + k] * (1 - snow) + snowRgb[k] * snow) * share + white * (1 - share);
+        d[i + k] = (lut[l + k] * (1 - snow) + snowRgb[k] * snow) * share + white * (1 - dark * (1 - NIGHT_LIGHT[k])) * (1 - share);
       }
       d[i + 3] = 255 * alpha;
     }

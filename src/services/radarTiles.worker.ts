@@ -70,14 +70,28 @@ async function nightTile(z: number, x: number, y: number, time: number, signal: 
   ctx.drawImage(photo, 0, 0);
   photo.close();
   const img = ctx.getImageData(0, 0, size, size);
+  darken(img, z, x, y, time, 245);
+  return createImageBitmap(img);
+}
+
+/** Only the dark of the night, see-through, for the coloured forecast maps. */
+function shadeTile(z: number, x: number, y: number, time: number) {
+  const img = new ImageData(256, 256);
+  for (let i = 0; i < img.data.length; i += 4) img.data.set([5, 9, 22], i);
+  darken(img, z, x, y, time, 128);
+  return createImageBitmap(img);
+}
+
+/** Opaque up to `most` in full night, clear by day. */
+function darken(img: ImageData, z: number, x: number, y: number, time: number, most: number) {
+  const size = img.width;
   const step = (2 * HALF) / (size * 2 ** z);
   for (let row = 0, i = 3; row < size; row++) {
     const lat = latOf(HALF - (y * size + row + 0.5) * step);
     for (let col = 0; col < size; col++, i += 4) {
-      img.data[i] = 245 * darkness(lonOf(-HALF + (x * size + col + 0.5) * step), lat, time);
+      img.data[i] = most * darkness(lonOf(-HALF + (x * size + col + 0.5) * step), lat, time);
     }
   }
-  return createImageBitmap(img);
 }
 
 async function identify(lon: number, lat: number, time: number, signal: AbortSignal) {
@@ -116,6 +130,7 @@ self.onmessage = async ({ data }: MessageEvent<RadarRequest>) => {
       } else {
         const bitmap = await (data.type === 'night'
           ? nightTile(z, x, y, time, abort.signal)
+          : data.type === 'night-shade' ? shadeTile(z, x, y, time)
           : weatherTile(z, x, y, time, abort.signal, data.type === 'weather-night'));
         reply = { id: data.id, bitmap };
       }

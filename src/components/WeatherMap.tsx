@@ -9,7 +9,7 @@ import { isobars } from '../services/isobars';
 import { LayerSlot } from '../services/layerSlot';
 import { LonLat, activeStorms, areaKm2, collection, coordinateGrid, feature, greatCircle, nightBoundary, pathKm } from '../services/mapFeatures';
 import { MapId, OverlayId, Settings, View, isForecast, unitOf, valueText } from '../services/maps';
-import { KINDS, seenByMeteosat } from '../services/radarClassify';
+import { KINDS, darkness, seenByMeteosat } from '../services/radarClassify';
 import { RADAR_BOUNDS, RADAR_MAX_ZOOM, RadarLayer, identifyWeather, prepareLive, radarTileUrl, registerRadarTiles } from '../services/radarTiles';
 import { measuredRain, modelRain, rainAt, rainReady, rainSourceAt, RainSource, registerRain } from '../services/rainTiles';
 import { startWind } from '../services/windParticles';
@@ -161,7 +161,7 @@ function addVectorLayers(map: maplibregl.Map): void {
   const layer = (spec: unknown) => map.addLayer(spec as maplibregl.LayerSpecification);
   const text = (more: Record<string, unknown>) => ({ 'text-font': ['Noto Sans Regular'], 'text-size': 13, ...more });
   // Invisible marks in the stack, so pictures can be put in below the right things.
-  for (const id of ['above-ground', 'above-night', 'above-weather', 'above-rain', 'above-fires']) {
+  for (const id of ['above-ground', 'veil', 'above-night', 'above-weather', 'above-shade', 'above-rain', 'above-fires']) {
     layer({ id, type: 'background', layout: { visibility: 'none' } });
   }
   geojson('coast', dataUrl('coastline_50m.geojson'));
@@ -278,7 +278,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
   const [moved, setMoved] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [cities, setCities] = useState<City[]>([]);
-  const slots = useRef<Record<'ground' | 'night' | 'beyond' | 'weather' | 'rain' | 'modelRain' | 'fires', LayerSlot> | null>(null);
+  const slots = useRef<Record<'ground' | 'night' | 'shade' | 'beyond' | 'weather' | 'rain' | 'modelRain' | 'fires', LayerSlot> | null>(null);
   const points = useRef<LonLat[]>([]);
   const redraw = useRef(() => {});
   /** Radar mode: what is still loading, and the moment of the clouds behind the rain. */
@@ -337,6 +337,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
         night: new LayerSlot(m, 'nightlight', 'above-night'),
         beyond: new LayerSlot(m, 'beyond', 'above-weather'),
         weather: new LayerSlot(m, 'weather', 'above-weather'),
+        shade: new LayerSlot(m, 'nightshade', 'above-shade'),
         modelRain: new LayerSlot(m, 'model-rain', 'above-rain'),
         rain: new LayerSlot(m, 'rain', 'above-rain'),
         fires: new LayerSlot(m, 'fires', 'above-fires')
@@ -380,22 +381,32 @@ export const WeatherMap: React.FC<Props> = (props) => {
       raster(relief ? `${ESRI}/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}` : `${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`, 256, relief ? 13 : 17),
       1
     );
-    // Dark outlines on the bright forecast maps, white ones over photographs.
-    const dark = Boolean(relief);
-    for (const id of ['coast', 'borders']) {
-      map.setPaintProperty(id, 'line-color', dark ? '#101820' : '#ffffff');
-      map.setPaintProperty(id, 'line-opacity', dark ? (id === 'coast' ? 0.75 : 0.4) : 0.65);
-    }
   }, [map, mode, forecast]);
 
   // ---- Weather pictures ----------------------------------------------------------------------
   const field = useField(map, forecast, time, moved, problem);
-  const night = mode === 'live' || mode === 'radar' ? time : null;
+  // The night side moves slowly: every half hour is enough.
+  const night = mode === 'hd' || time === null ? null : Math.floor(time / 1_800_000) * 1_800_000;
+  const coloured = Boolean(forecast && forecast !== 'precipitation');
   useEffect(() => {
-    // The night side moves slowly: every half hour is enough.
-    const at = night === null ? null : Math.floor(night / 1_800_000) * 1_800_000;
-    slots.current?.night.show(at === null ? null : String(at), at === null ? undefined : raster(radarTileUrl('night', new Date(at)), 256, 8));
-  }, [map, night]);
+    const s = slots.current;
+    if (!s) return;
+    // Under clouds and rain the ground itself turns to night; over a coloured map lies a shade.
+    const show = (slot: LayerSlot, layer: RadarLayer, on: boolean, opacity: number) =>
+      slot.show(on ? `${night}-${opacity}` : null, night === null ? undefined : raster(radarTileUrl(layer, new Date(night)), 256, 8), opacity);
+    show(s.night, 'night', night !== null && !coloured, forecast ? 0.8 : 1);
+    show(s.shade, 'night-shade', night !== null && coloured, 1);
+  }, [map, night, forecast, coloured]);
+  useEffect(() => {
+    if (!map) return;
+    // Dark outlines on the bright forecast maps, white ones over photographs and where it is night.
+    const c = map.getCenter().wrap();
+    const dark = coloured && (night === null || darkness(c.lng, c.lat, night) < 0.5);
+    for (const id of ['coast', 'borders']) {
+      map.setPaintProperty(id, 'line-color', dark ? '#101820' : '#ffffff');
+      map.setPaintProperty(id, 'line-opacity', dark ? (id === 'coast' ? 0.75 : 0.4) : 0.65);
+    }
+  }, [map, night, coloured, moved]);
 
   const rainOn = overlays.has('rain') && (mode === 'radar' || mode === 'live');
   const cloudTypes = mode === 'radar' && overlays.has('types');
@@ -484,9 +495,9 @@ export const WeatherMap: React.FC<Props> = (props) => {
   useEffect(() => {
     if (!map) return;
     map.setPaintProperty('bg', 'background-color', forecast && forecast !== 'precipitation' ? '#e8eaec' : '#0b1a2c');
-    map.setLayoutProperty('above-night', 'visibility', forecast === 'precipitation' ? 'visible' : 'none');
-    map.setPaintProperty('above-night', 'background-color', '#16181c');
-    map.setPaintProperty('above-night', 'background-opacity', 0.55);
+    map.setLayoutProperty('veil', 'visibility', forecast === 'precipitation' ? 'visible' : 'none');
+    map.setPaintProperty('veil', 'background-color', '#16181c');
+    map.setPaintProperty('veil', 'background-opacity', 0.45);
     // Clouds step back a little behind the rain.
     map.setLayoutProperty('above-weather', 'visibility', mode === 'radar' ? 'visible' : 'none');
     map.setPaintProperty('above-weather', 'background-color', '#0a0f18');

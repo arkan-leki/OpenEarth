@@ -12,9 +12,10 @@ export interface Reading {
 }
 /**
  * 'live' is the picture of all satellites together; 'live-beyond' only the part Meteosat cannot see.
- * 'weather-night' is the weather with its clouds dimmed where it is dark; 'night' is the ground.
+ * 'weather-night' is the weather with its clouds dimmed where it is dark; 'night' is the ground,
+ * and 'night-shade' only its darkness, to lie over the coloured forecast maps.
  */
-export type RadarLayer = 'live' | 'live-beyond' | 'weather' | 'weather-night' | 'night';
+export type RadarLayer = 'live' | 'live-beyond' | 'weather' | 'weather-night' | 'night' | 'night-shade';
 type Job =
   | { type: RadarLayer; z: number; x: number; y: number; time: number }
   | { type: 'identify'; lon: number; lat: number; time: number };
