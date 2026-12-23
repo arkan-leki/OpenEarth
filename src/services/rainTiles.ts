@@ -1,5 +1,5 @@
 import * as maplibregl from 'maplibre-gl';
-import type { Field } from './forecast';
+import type { Box, Field } from './forecast';
 import { blur, smooth } from './radarClassify';
 
 /**
@@ -53,7 +53,7 @@ const place = (rate: number) => Math.min(1, Math.max(0, Math.log(rate / LOW) / M
 const rateAt = (pos: number) => LOW * (HIGH / LOW) ** pos;
 
 type Rgb = [number, number, number];
-const RAIN: Array<[number, Rgb]> = [
+export const RAIN: Array<[number, Rgb]> = [
   [0.1, [136, 214, 244]], [0.5, [58, 168, 236]], [1.2, [30, 122, 214]], [2, [28, 172, 92]], [4, [126, 208, 62]],
   [7, [250, 226, 60]], [12, [250, 150, 40]], [22, [230, 48, 44]], [50, [176, 36, 150]]
 ];
@@ -73,6 +73,10 @@ const lutOf = (stops: Array<[number, Rgb]>) => {
 };
 const RAIN_LUT = lutOf(RAIN);
 const SNOW_LUT = lutOf(SNOW);
+export const snowColour = (rate: number): Rgb => {
+  const i = Math.round(place(Math.max(rate, LOW)) * 255) * 3;
+  return [SNOW_LUT[i], SNOW_LUT[i + 1], SNOW_LUT[i + 2]];
+};
 const gradient = (lut: Uint8ClampedArray, to: number) =>
   `linear-gradient(to right, ${Array.from({ length: 17 }, (_, n) => {
     const i = Math.round((n / 16) * place(to) * 255) * 3;
@@ -194,8 +198,84 @@ function put(d: Uint8ClampedArray, i: number, pos: number, snow: number, alpha: 
   d[i + 3] = 255 * alpha;
 }
 
+/**
+ * How far to believe the radars, 0 to 1, for every pixel of a tile.
+ *
+ * Radio interference draws straight spokes, and the sea or hills draw patches, that the radar
+ * network passes on as rain. Real rain changes its fine pattern within half an hour; these repeat
+ * theirs in the same place. Where most of what a radar shows repeats, none of it is used, and the
+ * satellites and the model fill in instead.
+ */
+const TRUST_SIZE = 512;
+const trusts = new Map<string, Promise<Float32Array>>();
+function trustTile(z: number, x: number, y: number): Promise<Float32Array> {
+  const times = [...frames.keys()].sort((a, b) => b - a).filter((_, n) => n % 3 === 0);
+  const key = `${times[0]}/${z}/${x}/${y}`;
+  let found = trusts.get(key);
+  if (!found) {
+    found = judge(times, z, x, y);
+    trusts.set(key, found);
+    found.catch(() => trusts.delete(key));
+    if (trusts.size > 40) trusts.delete(trusts.keys().next().value as string);
+  }
+  return found;
+}
+async function judge(times: number[], z: number, x: number, y: number): Promise<Float32Array> {
+  const w = TRUST_SIZE;
+  const count = w * w;
+  const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + 0.5)) / 2 ** z))) * 180) / Math.PI;
+  const km = (40_075 * Math.cos((lat * Math.PI) / 180)) / (w * 2 ** z);
+  const radius = (wanted: number) => Math.max(1, Math.round(wanted / km));
+  const soft = (a: Float32Array, r: number) => {
+    blur(a, w, w, r);
+    return a;
+  };
+  const pictures = await Promise.all(times.map((time) => pixels(pictureUrl({ kind: 'radar', time }, z, x, y))));
+  const trust = new Float32Array(count).fill(1);
+  const all = pictures.map(({ data }) => {
+    const amount = new Float32Array(count);
+    for (let p = 0, i = 0; p < count; p++, i += 4) {
+      const v = data[i + 3] < 20 ? 0 : Math.abs(readRadar(data[i], data[i + 1], data[i + 2]));
+      if (v >= 0.03) amount[p] = 1 + v;
+    }
+    if (!amount.some(Boolean)) return null;
+    // Only the fine pattern: what is left after taking away the surroundings.
+    const around = soft(Float32Array.from(amount), radius(8));
+    const fine = amount.map((v, p) => v - around[p]);
+    return { amount, fine, power: soft(fine.map((v) => v * v), radius(12)) };
+  });
+  const wet = new Float32Array(count);
+  const repeated = new Float32Array(count);
+  for (const [n, a] of all.entries()) {
+    if (!a) continue;
+    const alike = new Float32Array(count);
+    for (const [m, b] of all.entries()) {
+      if (!b || m === n) continue;
+      const both = soft(a.fine.map((v, p) => v * b.fine[p]), radius(12));
+      for (let p = 0; p < count; p++) alike[p] += Math.max(0, both[p] / Math.sqrt(a.power[p] * b.power[p] + 1e-4)) / (all.length - 1);
+    }
+    for (let p = 0; p < count; p++) {
+      if (!a.amount[p]) continue;
+      wet[p]++;
+      if (alike[p] > 0.25) repeated[p]++;
+    }
+  }
+  if (!repeated.some(Boolean)) return trust;
+  for (const a of [wet, wet, repeated, repeated]) blur(a, w, w, radius(160));
+  for (let p = 0; p < count; p++) if (wet[p] > 1e-6) trust[p] = 1 - smooth(repeated[p] / wet[p], 0.15, 0.28);
+  return trust;
+}
+/** The same for the part of the tile that a deeper tile shows: patterns are judged at zoom 6 or less. */
+async function trustAt(z: number, x: number, y: number): Promise<(col: number, row: number) => number> {
+  const up = Math.max(0, z - 6);
+  const trust = await trustTile(z - up, x >> up, y >> up);
+  const part = TRUST_SIZE >> up;
+  const [x0, y0] = [(x & (2 ** up - 1)) * part, (y & (2 ** up - 1)) * part];
+  return (col, row) => trust[(y0 + (row >> up)) * TRUST_SIZE + x0 + (col >> up)];
+}
+
 async function measuredTile(source: RainSource, z: number, x: number, y: number, signal: AbortSignal): Promise<ImageData> {
-  const img = await pixels(pictureUrl(source, z, x, y), signal);
+  const [img, trust] = await Promise.all([pixels(pictureUrl(source, z, x, y), signal), source.kind === 'radar' ? trustAt(z, x, y) : null]);
   const { data: d, width: w, height: h } = img;
   const read = source.kind === 'radar' ? readRadar : readImerg;
   const amount = new Float32Array(w * h);
@@ -215,18 +295,50 @@ async function measuredTile(source: RainSource, z: number, x: number, y: number,
   for (let p = 0, i = 0; p < amount.length; p++, i += 4) {
     const v = amount[p];
     if (v < 0.03) d[i + 3] = 0;
-    else put(d, i, v, Math.min(1, snow[p] / v), 0.92 * smooth(v, 0.03, 0.16));
+    else put(d, i, v, Math.min(1, snow[p] / v), 0.92 * smooth(v, 0.03, 0.16) * (trust ? trust(p % w, Math.floor(p / w)) : 1));
   }
   return img;
 }
 
+/** NASA's rain on the grid of a box, in mm/h. */
+export async function imergGrid(source: RainSource, box: Box): Promise<Float32Array> {
+  const { cols, rows } = box;
+  const size = 256;
+  const cell = (box.east - box.west) / cols;
+  const z = Math.min(6, Math.max(0, Math.ceil(Math.log2(360 / size / cell))));
+  const n = 2 ** z;
+  // Four points in every cell: positions first, then only the pictures they fall in.
+  const xs = Array.from({ length: cols * 2 }, (_, i) => ((((box.west + ((i + 0.5) / 2) * cell + 180) / 360) % 1) + 1) % 1);
+  const ys = Array.from({ length: rows * 2 }, (_, i) => {
+    const lat = box.north - ((i + 0.5) / (rows * 2)) * (box.north - box.south);
+    return (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2;
+  });
+  const tiles = new Map<number, ImageData>();
+  const wanted = new Set<number>();
+  for (const x of new Set(xs.map((v) => Math.floor(v * n)))) for (const y of new Set(ys.map((v) => Math.floor(v * n)))) wanted.add(y * n + x);
+  await Promise.all([...wanted].map(async (id) => tiles.set(id, await pixels(pictureUrl(source, z, id % n, Math.floor(id / n))))));
+  const rate = new Float32Array(cols * rows);
+  for (let r = 0; r < ys.length; r++) {
+    const ty = Math.floor(ys[r] * n);
+    const py = Math.floor((ys[r] * n - ty) * size);
+    for (let c = 0; c < xs.length; c++) {
+      const tx = Math.floor(xs[c] * n);
+      const data = tiles.get(ty * n + tx)?.data;
+      const i = (py * size + Math.floor((xs[c] * n - tx) * size)) * 4;
+      if (!data || data[i + 3] < 20) continue;
+      rate[(r >> 1) * cols + (c >> 1)] += rateAt(Math.abs(readImerg(data[i], data[i + 1], data[i + 2]))) / 4;
+    }
+  }
+  return rate;
+}
+
 const MODEL_SIZE = 512;
-/** The forecast model's rain, only where no ground radar reaches. */
+/** The forecast model's rain, corrected by satellite, only where no ground radar reaches. */
 async function modelTile(field: Field, z: number, x: number, y: number, signal: AbortSignal): Promise<ImageData> {
-  const cover = await pixels(coverageUrl(z, x, y), signal);
+  const [cover, trust] = await Promise.all([pixels(coverageUrl(z, x, y), signal), trustAt(z, x, y)]);
   const size = cover.width;
   const missing = new Float32Array(size * size);
-  for (let p = 0; p < missing.length; p++) missing[p] = cover.data[p * 4 + 3] / 255;
+  for (let p = 0; p < missing.length; p++) missing[p] = Math.max(cover.data[p * 4 + 3] / 255, 1 - trust(p % size, Math.floor(p / size)));
   blur(missing, size, size, 4); // closes the thin gaps between neighbouring radars
   const img = new ImageData(size, size);
   const world = size * 2 ** z;
@@ -277,9 +389,10 @@ export async function rainAt(lon: number, lat: number, time: number, model: Fiel
   const radar = source.kind === 'radar';
   const [z, size] = radar ? [7, 512] : [6, 256];
   const { x, y, at } = lonLatPixel(lon, lat, z, size);
-  if (radar && (await pixels(coverageUrl(z, x, y))).data[at + 3] > 127) {
+  const [col, row] = [(at / 4) % size, Math.floor(at / 4 / size)];
+  if (radar && ((await pixels(coverageUrl(z, x, y))).data[at + 3] > 127 || (await trustAt(z, x, y))(col, row) < 0.5)) {
     const v = model?.raw(lon, lat);
-    return v ? { rate: Math.max(0, v[0] * 3600), snow: v[1] < 0.75, from: 'forecast model, no radar here' } : null;
+    return v ? { rate: Math.max(0, v[0] * 3600), snow: v[1] < 0.75, from: 'satellite and model, no usable radar here' } : null;
   }
   const { data } = await pixels(pictureUrl(source, z, x, y));
   const v = data[at + 3] < 20 ? 0 : (radar ? readRadar : readImerg)(data[at], data[at + 1], data[at + 2]);

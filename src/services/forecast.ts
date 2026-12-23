@@ -1,7 +1,11 @@
 import * as maplibregl from 'maplibre-gl';
+import { ecmwfGrids } from './ecmwf';
+import { joinRain } from './joinedRain';
+import { RAIN, snowColour } from './rainTiles';
 
 /**
- * Forecast maps from the Canadian global model (GDPS, 15 km, ten days ahead).
+ * Forecast maps from the Canadian global model (GDPS, 15 km, ten days ahead). Rain and cloud come
+ * from the European model instead, joined with satellites for hours that have passed.
  *
  * The weather service hands out the numbers themselves, not pictures, for any box of the world.
  * One download per quantity covers the view and a margin, so panning and zooming are free, city
@@ -52,10 +56,10 @@ const T = 'AirTemp_2m';
 const RH = 'RelativeHumidity_2m';
 export const FIELDS: Record<FieldId, FieldDef> = {
   precipitation: {
-    id: 'precipitation', about: 'Rain and snow expected each hour, with cloud cover.', quantity: 'rain',
-    layers: ['PrecipRate', T, 'TotalCloudCover'], value: ([rate]) => rate * 3600,
-    stops: [[0.1, '#7fc4f5'], [1, '#3f8ff0'], [3, '#2a5ce0'], [8, '#5a35c8'], [20, '#a02cb0'], [50, '#e04890']],
-    ticks: [0.1, 1, 3, 8, 20]
+    id: 'precipitation', about: 'Rain, snow and cloud. Past hours: satellites and model joined. Coming hours: the forecast.', quantity: 'rain',
+    layers: [] /* see rainField */, value: ([rate]) => rate * 3600,
+    stops: RAIN.map(([rate, rgb]) => [rate, `#${rgb.map((c) => c.toString(16).padStart(2, '0')).join('')}`]),
+    ticks: [] // drawn by the radar map's own scale
   },
   'wind-speed': {
     id: 'wind-speed', about: 'Average wind speed 10 m above the ground.', quantity: 'speed',
@@ -271,12 +275,37 @@ export interface Field {
 }
 
 const fields = new Map<string, Field>();
-export async function loadField(id: FieldId, time: number, box: Box): Promise<Field> {
-  const def = FIELDS[id];
+const loading = new Map<string, Promise<Field>>();
+export function loadField(id: FieldId, time: number, box: Box): Promise<Field> {
   const key = [id, time, box.west, box.south, box.east, box.north, box.cols].join('_');
   const known = fields.get(key);
-  if (known) return known;
-  let data = await Promise.all(def.layers.map((layer) => grid(layer, time, box)));
+  if (known) return Promise.resolve(known);
+  let job = loading.get(key);
+  if (!job) {
+    job = makeField(key, id, time, box).finally(() => loading.delete(key));
+    loading.set(key, job);
+  }
+  return job;
+}
+
+let partial = 0;
+async function makeField(wanted: string, id: FieldId, time: number, box: Box): Promise<Field> {
+  const def = FIELDS[id];
+  let key = wanted;
+  let data: Float32Array[];
+  if (id === 'precipitation') {
+    const [rate, temperature, cover, water, ice] = await ecmwfGrids(['tprate', '2t', 'tcc', 'tclw', 'tciw'], time, box);
+    const model = {
+      rate, temperature,
+      cloud: cover.map((c) => c * 100),
+      // Water and ice in the column, kg/m2: a trace is a veil, half a kilogram hides the sun.
+      thick: water.map((w, p) => smooth(Math.log10(w + ice[p] + 1e-4), -2.4, -0.4))
+    };
+    const { grids: g, whole } = time <= Date.now() ? await joinRain(time, box, model) : { grids: model, whole: true };
+    data = [g.rate, g.temperature, g.cloud, g.thick];
+    // A source that did not answer gets another chance next time: keep this one under a name of its own.
+    if (!whole) key = `${wanted}_part${partial++}`;
+  } else data = await Promise.all(def.layers.map((layer) => grid(layer, time, box)));
   if (id === 'wind-speed') {
     // Speed and "blowing from" direction, to eastward and northward parts: those can be averaged.
     const [speed, from] = data;
@@ -367,18 +396,18 @@ function paintTile(field: Field, z: number, x: number, y: number): ImageData {
         d[i + 3] = 255;
         continue;
       }
-      // Rain blue to violet, snow white to cyan, over soft grey cloud.
-      const cloud = 0.5 * smooth(v[2], 25, 100);
+      // Rain and snow in the radar map's colours, over cloud from thin and grey to thick and white.
+      const cloud = smooth(v[2], 10, 95) * (0.28 + 0.62 * v[3]);
+      const white = 128 + 118 * v[3];
       const wet = smooth(value, 0.05, 0.35) * 0.92;
       const alpha = wet + cloud * (1 - wet);
       if (alpha <= 0.01) continue;
       const snow = 1 - smooth(v[1], 0, 1.5);
-      const heavy = Math.min(1, Math.max(0, scalePos(def, value)));
       const l = lutIndex(def, value);
-      const snowRgb = [232 - 110 * heavy, 246 - 60 * heavy, 255];
+      const snowRgb = snowColour(value);
       const share = wet / alpha;
       for (let k = 0; k < 3; k++) {
-        d[i + k] = (lut[l + k] * (1 - snow) + snowRgb[k] * snow) * share + 205 * (1 - share);
+        d[i + k] = (lut[l + k] * (1 - snow) + snowRgb[k] * snow) * share + white * (1 - share);
       }
       d[i + 3] = 255 * alpha;
     }

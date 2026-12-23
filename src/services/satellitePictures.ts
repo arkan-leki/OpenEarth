@@ -26,7 +26,7 @@ function canvas2d(size: number): OffscreenCanvasRenderingContext2D {
  * The satellite service answers most requests in a second or two, but now and then leaves one
  * hanging. Asking again after a few seconds, and taking whichever answer comes first, hides that.
  */
-async function steadyFetch(url: string, signal: AbortSignal, cache: RequestCache): Promise<Response> {
+export async function steadyFetch(url: string, signal: AbortSignal, cache: RequestCache): Promise<Response> {
   const over = new AbortController();
   const stop = AbortSignal.any([signal, over.signal, AbortSignal.timeout(24_000)]);
   const ask = async (delay: number) => {

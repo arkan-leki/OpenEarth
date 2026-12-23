@@ -473,7 +473,9 @@ export const WeatherMap: React.FC<Props> = (props) => {
       call.current.onShown(rain.time);
     });
   }, [map, mode, rain]);
-  const rainModel = useField(map, rain?.kind === 'radar' ? 'precipitation' : null, hourOf(rain?.time ?? null), moved, quiet);
+  // The hour before, not the nearest: only hours that have begun are corrected by satellite.
+  const rainHour = rain && Math.floor(rain.time / 3_600_000) * 3_600_000;
+  const rainModel = useField(map, rain?.kind === 'radar' ? 'precipitation' : null, rainHour, moved, quiet);
   useEffect(() => {
     slots.current?.modelRain.show(rainModel ? rainModel.key : null, rainModel ? modelRain(rainModel) : undefined);
   }, [map, rainModel]);

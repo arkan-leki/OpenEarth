@@ -5,6 +5,7 @@ import {
 } from './components/MapUi';
 import type { MapApi, Measuring, Place } from './components/WeatherMap';
 import { isoDaysAgo, photoCloudDate } from './services/baseMaps';
+import { ECMWF_CREDIT, newestRun } from './services/ecmwf';
 import { FORECAST_CREDIT, forecastTimes } from './services/forecast';
 import { DEFAULT_SETTINGS, MapId, OverlayId, Settings, View, isForecast, readAddress, writeAddress } from './services/maps';
 import { newestLiveFrame } from './services/radarTiles';
@@ -58,7 +59,8 @@ export const GlobeView: React.FC = () => {
   const [day, setDay] = useState(photoCloudDate);
   const [playing, setPlaying] = useState(false);
   const [shown, setShown] = useState<number | null>(null);
-  const family = isForecast(map) ? 'forecast' : map;
+  // Precipitation also has the past week, and its own model.
+  const family = map === 'precipitation' ? map : isForecast(map) ? 'forecast' : map;
 
   useEffect(() => {
     if (family === 'hd') return;
@@ -70,6 +72,11 @@ export const GlobeView: React.FC = () => {
           const { times } = await forecastTimes();
           const now = [...times].reverse().find((t) => t <= Date.now()) ?? times[0];
           if (current) setMoments({ map: family, list: times, now });
+        } else if (family === 'precipitation') {
+          const end = (await newestRun()) + 10 * DAY;
+          const now = Math.floor(Date.now() / HOUR) * HOUR;
+          const list = Array.from({ length: (end - now + HISTORY) / HOUR + 1 }, (_, n) => now - HISTORY + n * HOUR);
+          if (current) setMoments((old) => (old?.map === family && old.now === now && old.list.length === list.length ? old : { map: family, list, now }));
         } else if (family === 'radar') {
           const list = await rainMoments(HISTORY);
           const last = list[list.length - 1];
@@ -85,7 +92,7 @@ export const GlobeView: React.FC = () => {
         if (current) setProblem(null);
       } catch (err) {
         console.warn('[time]', err);
-        if (current) setProblem(family === 'forecast' ? 'The forecast service is not answering' : 'The satellite service is not answering');
+        if (current) setProblem(family === 'forecast' || family === 'precipitation' ? 'The forecast service is not answering' : 'The satellite service is not answering');
       }
     };
     void look();
@@ -118,6 +125,7 @@ export const GlobeView: React.FC = () => {
   const loop = useMemo(() => {
     if (!known) return [];
     if (family === 'forecast') return known.list.filter((t) => t >= known.now);
+    if (family === 'precipitation') return known.list.filter((t) => t >= known.now - 3 * HOUR);
     if (family === 'radar') return known.list.filter((t) => t >= known.now - RADAR_LOOP);
     const step = { 3: 10, 6: 20, 12: 30, 24: 60 }[settings.loopHours] * MINUTE;
     const frames = Array.from({ length: (settings.loopHours * HOUR) / step + 1 }, (_, n) => known.now - settings.loopHours * HOUR + n * step);
@@ -387,12 +395,12 @@ export const GlobeView: React.FC = () => {
         )}
         <div className="w-full px-1.5 pb-1 grid grid-cols-[auto_1fr_auto] items-end gap-3">
           <div className="w-0 max-[699px]:w-auto min-[700px]:w-[172px]">
-            <div className="absolute left-1.5 bottom-7 max-[699px]:bottom-[108px]"><Legend map={map} rain={overlays.has('rain')} types={overlays.has('types')} settings={settings} /></div>
+            <div className="absolute left-1.5 bottom-7 max-[699px]:bottom-[108px]"><Legend map={map} rain={overlays.has('rain')} types={overlays.has('types')} past={time !== null && time <= Date.now()} settings={settings} /></div>
             <span className="whitespace-pre tabular-nums max-[699px]:hidden">{positionText(view)}</span>
           </div>
           <div className="text-center truncate">© {(map === 'radar' || (map === 'live' && overlays.has('rain'))) && (
               <><a className="underline pointer-events-auto" href="https://www.rainviewer.com/" target="_blank" rel="noreferrer">Weather data by RainViewer</a>, </>
-            )}{isForecast(map) ? FORECAST_CREDIT : CREDIT[map]}</div>
+            )}{map === 'precipitation' ? `${ECMWF_CREDIT}, EUMETSAT, NASA` : isForecast(map) ? FORECAST_CREDIT : CREDIT[map]}</div>
           <ScaleBar metresPerPixel={scale} />
         </div>
       </div>

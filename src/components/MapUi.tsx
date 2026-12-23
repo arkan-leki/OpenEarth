@@ -21,7 +21,7 @@ const LIVE: Entry[] = [
   { label: 'Radar', icon: Radar, options: [{ id: 'radar', label: 'Radar' }] }
 ];
 const FORECASTS: Entry[] = [
-  { label: 'Precipitation', icon: CloudRain, options: [{ id: 'precipitation', label: 'Precipitation' }] },
+  { label: 'Rain & Clouds', icon: CloudRain, options: [{ id: 'precipitation', label: 'Rain & Clouds' }] },
   { label: 'Wind', icon: Wind, options: [{ id: 'wind-speed', label: 'Wind Speed' }, { id: 'wind-gusts', label: 'Wind Gusts' }] },
   { label: 'Temperature', icon: Thermometer, options: [{ id: 'temperature', label: 'Actual' }, { id: 'feels-like', label: 'Feels Like' }] },
   { label: 'Humidity', icon: Droplets, options: [{ id: 'humidity', label: 'Relative' }, { id: 'dew-point', label: 'Dew Point' }, { id: 'wet-bulb', label: 'Wet Bulb' }] },
@@ -258,9 +258,9 @@ export const AboutPanel: React.FC = () => (
     <div className="px-2 pb-2 text-[13px] leading-relaxed text-white/85 space-y-2.5">
       <p><b>Live</b> joins five weather satellites, every 10 minutes. Europe, Africa and the Americas are photographs by day. Asia and the Indian Ocean are infrared clouds over a still map. Pictures of the Americas can be one to two hours old.</p>
       <p><b>HD</b> is one sharp NASA photo of each place per day.</p>
-      <p><b>Radar</b> is rain and snow measured by ground radars, every 10 minutes for two hours. Where no radar reaches, such as Iraq and Iran, the forecast model fills in. Earlier hours come from NASA satellites. Click the map to see the rate and the cloud type.</p>
+      <p><b>Radar</b> is rain and snow measured by ground radars, every 10 minutes for two hours. Where no radar reaches, such as Iraq and Iran, EUMETSAT satellites and the forecast model fill in together. Earlier hours come from NASA satellites. Click the map to see the rate and the cloud type. <b>Rain &amp; Clouds</b> uses the European model (ECMWF), without radar. Past hours are corrected with EUMETSAT clouds and rain and NASA's satellite record; coming hours are the forecast alone. Radars that show interference instead of rain are ignored.</p>
       <p><b>Forecasts</b> come from Canada's 15 km world model, ten days ahead.</p>
-      <p className="text-white/60">Data: EUMETSAT, NASA GIBS, NOAA, JMA, Environment and Climate Change Canada, RainViewer, Open-Meteo, GDACS. Map: Esri, Maxar, Natural Earth.</p>
+      <p className="text-white/60">Data: EUMETSAT, NASA GIBS, NOAA, JMA, Environment and Climate Change Canada, ECMWF, RainViewer, Open-Meteo, GDACS. Map: Esri, Maxar, Natural Earth.</p>
       <a href="?view=legacy" className="inline-block underline underline-offset-2">Open the older 3D cloud view</a>
     </div>
   </Side>
@@ -401,7 +401,15 @@ const RainScale: React.FC = () => (
   </div>
 );
 
-export const Legend: React.FC<{ map: MapId; rain: boolean; types: boolean; settings: Settings }> = ({ map, rain, types, settings }) => {
+export const Legend: React.FC<{ map: MapId; rain: boolean; types: boolean; past: boolean; settings: Settings }> = ({ map, rain, types, past, settings }) => {
+  if (map === 'precipitation') {
+    return (
+      <div className="space-y-1">
+        <div className="oe-panel inline-block text-white rounded-md px-2 py-0.5 text-[11px]">{past ? 'Past: satellites and model' : 'Forecast'}</div>
+        <RainScale />
+      </div>
+    );
+  }
   if (map === 'radar' || (map === 'live' && rain)) {
     return (
       <div className="space-y-1">
@@ -423,14 +431,13 @@ export const Legend: React.FC<{ map: MapId; rain: boolean; types: boolean; setti
   const def = FIELDS[map];
   const { ticks, quantity } = def;
   const step = ticks[1] - ticks[0];
-  const range: [number, number] = quantity === 'rain' ? [0.1, 50] : [ticks[0] - step / 2, ticks[ticks.length - 1] + step / 2];
+  const range: [number, number] = [ticks[0] - step / 2, ticks[ticks.length - 1] + step / 2];
   return (
     <div className="flex h-[22px] rounded-md overflow-hidden text-[11px] font-semibold shadow-lg shadow-black/20">
       <span className="px-2 bg-slate-800 text-white leading-[22px]">{unitOf(quantity, settings)}</span>
       <span className="flex justify-around min-w-[230px] text-white leading-[22px] [text-shadow:0_0_3px_#000,0_0_2px_#000]" style={{ backgroundImage: gradientOf(map, ...range) }}>
-        {ticks.map((t) => <span key={t}>{quantity === 'rain' ? t : String(Math.round(convert(quantity, t, settings))).replace('-', '−')}</span>)}
+        {ticks.map((t) => <span key={t}>{String(Math.round(convert(quantity, t, settings))).replace('-', '−')}</span>)}
       </span>
-      {quantity === 'rain' && <span className="px-2 text-slate-800 [text-shadow:none] leading-[22px] bg-gradient-to-r from-[#e8f6ff] to-[#7ab4ff]">Snow</span>}
     </div>
   );
 };
