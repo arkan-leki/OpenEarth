@@ -541,7 +541,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
     slots.current?.fires.show(fires ? firesDay : null, raster(url, 512, 9));
   }, [map, fires, firesDay]);
 
-  const windOn = overlays.has('wind') && !settings.globe;
+  const windOn = overlays.has('wind');
   const wind = useField(map, windOn ? 'wind-speed' : null, mode === 'hd' ? null : hourOf(time), moved, problem);
   useEffect(() => {
     if (!map || !wind || !windCanvas.current) return;

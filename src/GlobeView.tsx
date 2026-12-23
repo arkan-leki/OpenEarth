@@ -355,7 +355,7 @@ export const GlobeView: React.FC = () => {
           )}
           {panel === 'settings' && <SettingsPanel settings={settings} onChange={changeSettings} />}
           {panel === 'about' && <AboutPanel lang={settings.lang} />}
-          {panel === 'overlays' && <OverlaysPanel map={map} on={overlays} globe={settings.globe} onToggle={toggle} />}
+          {panel === 'overlays' && <OverlaysPanel map={map} on={overlays} onToggle={toggle} />}
           {!panel && place && <PlaceCard place={place} settings={settings} onClose={() => setPlace(null)} />}
         </div>
         <ToolButtons

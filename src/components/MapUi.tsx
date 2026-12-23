@@ -204,9 +204,9 @@ const Side: React.FC<{ title: string; className?: string; children: React.ReactN
   </section>
 );
 
-export const OverlaysPanel: React.FC<{ map: MapId; on: ReadonlySet<OverlayId>; globe: boolean; onToggle: (id: OverlayId) => void }> = ({ map, on, globe, onToggle }) => (
+export const OverlaysPanel: React.FC<{ map: MapId; on: ReadonlySet<OverlayId>; onToggle: (id: OverlayId) => void }> = ({ map, on, onToggle }) => (
   <Side title="Map Overlays">
-    {OVERLAYS.filter((o) => o.on(map) && !(o.id === 'wind' && globe)).map((o) => (
+    {OVERLAYS.filter((o) => o.on(map)).map((o) => (
       <button
         key={o.id}
         onClick={() => onToggle(o.id)}
