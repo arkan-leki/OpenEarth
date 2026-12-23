@@ -119,8 +119,7 @@ const WORDS: Words = {
   'This browser cannot share a location': ['ئەم وێبگەڕە ناتوانێت شوێن هاوبەش بکات', 'هذا المتصفح لا يستطيع مشاركة الموقع'],
   'Location was not shared': ['شوێن هاوبەش نەکرا', 'لم تتم مشاركة الموقع'],
   'The map could not start': ['نەخشەکە دەستی پێ نەکرد', 'تعذر بدء الخريطة'],
-  'About OpenEarth': ['دەربارەی OpenEarth', 'حول OpenEarth'],
-  'Open the older 3D cloud view': ['کردنەوەی دیمەنی کۆنی هەوری سێ ڕەهەندی', 'فتح عرض الغيوم ثلاثي الأبعاد القديم']
+  'About OpenEarth': ['دەربارەی OpenEarth', 'حول OpenEarth']
 };
 
 let lang: Lang = 'en';

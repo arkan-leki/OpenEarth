@@ -289,7 +289,6 @@ export const AboutPanel: React.FC<{ lang: Lang }> = ({ lang }) => (
     <div className="px-2 pb-2 text-[13px] leading-relaxed text-white/85 space-y-2.5">
       {ABOUT[lang].map(([name, text]) => <p key={name}><b>{name}</b> {text}</p>)}
       <p dir="ltr" className="text-white/60">Data: EUMETSAT, NASA GIBS, NOAA, JMA, Environment and Climate Change Canada, ECMWF, RainViewer, Open-Meteo, GDACS. Map: Esri, Maxar, Natural Earth. Place names: Wikidata. Districts of Iraq and Syria: OCHA (CC BY 3.0 IGO).</p>
-      <a href="?view=legacy" className="inline-block underline underline-offset-2">{t('Open the older 3D cloud view')}</a>
     </div>
   </Side>
 );
