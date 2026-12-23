@@ -1,0 +1,128 @@
+import { KINDS, WeatherOutput, classifyWeather, darkness } from './radarClassify';
+import type { RadarReply, RadarRequest } from './radarTiles';
+
+import { liveTile } from './liveTile';
+import { HALF, TILE, View, latOf, lonOf, picture } from './satellitePictures';
+
+/** Downloads and classifies weather tiles off the main thread, so the globe keeps moving. */
+async function weather(view: View, time: number, signal: AbortSignal, night = false): Promise<WeatherOutput> {
+  const lonAt = (x: number) => lonOf(view.west + (x + 0.5) * view.res);
+  const latAt = (y: number) => latOf(view.north - (y + 0.5) * view.res);
+  // Two Meteosats measure cloud height: Indian Ocean (45.5 E) and Atlantic (0 E).
+  const satellite = lonAt(view.size / 2) > 18 ? 'msg_iodc' : 'msg_fes';
+  const photoReaches = lonAt(0) < 72;
+  const [height, dust, geo] = await Promise.all([
+    picture(`${satellite}:cth`, 15, time, view, 'image/png', signal),
+    picture(`${satellite}:rgb_dust`, 15, time, view, 'image/jpeg', signal),
+    photoReaches
+      ? picture('mtg_fd:rgb_geocolour', 10, time, view, 'image/jpeg', signal).catch((err) => {
+          if (signal.aborted) throw err;
+          return null; // temperature alone still gives a usable picture
+        })
+      : null
+  ]);
+  return classifyWeather({
+    geo,
+    height,
+    dust,
+    width: view.size,
+    rows: view.size,
+    lonAt,
+    latAt,
+    time,
+    soften: softenRadius(view.res),
+    night
+  });
+}
+
+/** Height comes in blocks of 3-5 km; blur by one to two blocks. */
+const softenRadius = (res: number) => Math.min(12, Math.max(1, Math.round(8_000 / res)));
+
+function tileView(z: number, x: number, y: number, pad: number): View {
+  const res = (2 * HALF) / (TILE * 2 ** z);
+  return {
+    west: -HALF + (x * TILE - pad) * res,
+    north: HALF - (y * TILE - pad) * res,
+    res,
+    size: TILE + 2 * pad
+  };
+}
+
+async function weatherTile(z: number, x: number, y: number, time: number, signal: AbortSignal, night = false) {
+  // Extra pixels all round, cut off afterwards, so the softening leaves no seams.
+  const pad = softenRadius((2 * HALF) / (TILE * 2 ** z)) + 1;
+  const view = tileView(z, x, y, pad);
+  const { rgba } = await weather(view, time, signal, night);
+  return createImageBitmap(new ImageData(rgba, view.size, view.size), pad, pad, TILE, TILE);
+}
+
+/** NASA's night Earth with city lights, visible only where the sun is down. */
+async function nightTile(z: number, x: number, y: number, time: number, signal: AbortSignal) {
+  const res = await fetch(
+    `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/${z}/${y}/${x}.png`,
+    { signal }
+  );
+  if (!res.ok) throw new Error(`night tile ${res.status}`);
+  const photo = await createImageBitmap(await res.blob());
+  const size = photo.width;
+  const ctx = new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true });
+  if (!ctx) throw new Error('no 2d context');
+  ctx.drawImage(photo, 0, 0);
+  photo.close();
+  const img = ctx.getImageData(0, 0, size, size);
+  const step = (2 * HALF) / (size * 2 ** z);
+  for (let row = 0, i = 3; row < size; row++) {
+    const lat = latOf(HALF - (y * size + row + 0.5) * step);
+    for (let col = 0; col < size; col++, i += 4) {
+      img.data[i] = 245 * darkness(lonOf(-HALF + (x * size + col + 0.5) * step), lat, time);
+    }
+  }
+  return createImageBitmap(img);
+}
+
+async function identify(lon: number, lat: number, time: number, signal: AbortSignal) {
+  const res = 1_500;
+  const size = 25;
+  const x = (lon / 180) * HALF;
+  const y = (Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) * HALF;
+  const out = await weather({ west: x - (size / 2) * res, north: y + (size / 2) * res, res, size }, time, signal);
+  const middle = (size * size - 1) / 2;
+  const kind = KINDS[out.kind[middle]].id;
+  return { kind, metres: kind === 'clear' || kind === 'dust' ? null : out.metres[middle] };
+}
+
+const running = new Map<number, AbortController>();
+self.onmessage = async ({ data }: MessageEvent<RadarRequest>) => {
+  if (data.type === 'abort') {
+    running.get(data.id)?.abort();
+    return;
+  }
+  const abort = new AbortController();
+  running.set(data.id, abort);
+  let reply: RadarReply;
+  try {
+    if (data.type === 'identify') {
+      reply = { id: data.id, reading: await identify(data.lon, data.lat, data.time, abort.signal) };
+    } else {
+      const { z, x, y, time } = data;
+      const live = data.type === 'live' || data.type === 'live-beyond';
+      if (live) {
+        const { bitmap, whole } = await liveTile(z, x, y, time, abort.signal, data.type === 'live-beyond');
+        // Packed small, so playing the loop again needs no downloads.
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        canvas.getContext('2d')?.drawImage(bitmap, 0, 0);
+        bitmap.close();
+        reply = { id: data.id, packed: await canvas.convertToBlob({ type: 'image/webp', quality: 0.85 }), whole };
+      } else {
+        const bitmap = await (data.type === 'night'
+          ? nightTile(z, x, y, time, abort.signal)
+          : weatherTile(z, x, y, time, abort.signal, data.type === 'weather-night'));
+        reply = { id: data.id, bitmap };
+      }
+    }
+  } catch (err) {
+    reply = { id: data.id, error: err instanceof Error ? err.message : String(err) };
+  }
+  running.delete(data.id);
+  self.postMessage(reply, { transfer: reply.bitmap ? [reply.bitmap] : [] });
+};

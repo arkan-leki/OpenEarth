@@ -91,6 +91,13 @@ interface CesiumGlobeProps {
   onApi?: (api: GlobeApi) => void;
 }
 
+/**
+ * LITE is the default: flat terrain, no lighting, no atmosphere extras, reduced resolution.
+ * Open with ?hq=1 for the full look on a strong GPU.
+ */
+const LOW_POWER =
+  typeof window === 'undefined' || new URLSearchParams(window.location.search).get('hq') !== '1';
+
 const EUMETVIEW_CREDIT = 'EUMETSAT Meteosat IODC';
 
 
@@ -141,7 +148,7 @@ export const CesiumGlobe: React.FC<CesiumGlobeProps> = ({
     try {
       viewer = new Cesium.Viewer(host, {
         baseLayer: createBaseMapLayer('esri'),
-        terrainProvider: createLiveTerrainProvider(),
+        terrainProvider: LOW_POWER ? new Cesium.EllipsoidTerrainProvider() : createLiveTerrainProvider(),
         animation: false,
         timeline: false,
         baseLayerPicker: false,
@@ -153,8 +160,16 @@ export const CesiumGlobe: React.FC<CesiumGlobeProps> = ({
         infoBox: false,
         selectionIndicator: false,
         shouldAnimate: false,
-        useBrowserRecommendedResolution: true
+        useBrowserRecommendedResolution: true,
+        // Draw only when something changed (camera, tiles, entities) instead of 60 times a
+        // second while the globe sits still. The biggest single saving on phones and laptops.
+        requestRenderMode: true,
+        maximumRenderTimeChange: Infinity
       });
+      // Fewer, coarser terrain/imagery tiles: much less to fetch, decode and draw.
+      viewer.scene.globe.maximumScreenSpaceError = LOW_POWER ? 6 : 3;
+      viewer.scene.globe.tileCacheSize = LOW_POWER ? 60 : 120;
+      if (LOW_POWER) viewer.resolutionScale = 0.75;
 
       /**
        * Camera limits and zoom speed.
@@ -177,8 +192,8 @@ export const CesiumGlobe: React.FC<CesiumGlobeProps> = ({
       scene.globe.baseColor = Cesium.Color.fromCssColorString('#0d1524');
       // Off on purpose: weather sheets sit at 2-3 km and would otherwise be buried by mountains.
       scene.globe.depthTestAgainstTerrain = false;
-      scene.skyAtmosphere.show = true;
-      scene.globe.showGroundAtmosphere = true;
+      scene.skyAtmosphere.show = !LOW_POWER;
+      scene.globe.showGroundAtmosphere = !LOW_POWER;
 
       /*
        * ATMOSPHERE QUALITY — the improvements from Cesium's 2022 atmosphere work are in this
@@ -195,17 +210,17 @@ export const CesiumGlobe: React.FC<CesiumGlobeProps> = ({
        * mode is a broken frame rather than a thrown error — which is exactly how the ambient
        * occlusion attempt produced a black globe with red debug output.
        */
-      if (scene.highDynamicRangeSupported) {
+      if (!LOW_POWER && scene.highDynamicRangeSupported) {
         scene.highDynamicRange = true;
       }
 
       // Per-fragment scattering instead of per-vertex: "better looking atmosphere with a slight
       // performance penalty", per Cesium's own docs. Smooths the horizon gradient.
-      scene.skyAtmosphere.perFragmentAtmosphere = true;
-      scene.fog.enabled = true;
+      scene.skyAtmosphere.perFragmentAtmosphere = !LOW_POWER;
+      scene.fog.enabled = !LOW_POWER;
       if (scene.skyBox) scene.skyBox.show = true;
-      scene.sun.show = true;
-      scene.moon.show = true;
+      scene.sun.show = !LOW_POWER;
+      scene.moon.show = !LOW_POWER;
 
       viewer.camera.setView({
         destination: Cesium.Cartesian3.fromDegrees(HOME_LON, HOME_LAT, HOME_HEIGHT_M)
@@ -277,9 +292,9 @@ export const CesiumGlobe: React.FC<CesiumGlobeProps> = ({
        * that quadrant blank rather than losing the region.
        */
       const [iodc, fes, kurdistan, precip] = await Promise.all([
-        fetchStitchedCloudMask(t, IODC_DISC_BBOX, 2, 2),
+        fetchStitchedCloudMask(t, IODC_DISC_BBOX, LOW_POWER ? 1 : 2, LOW_POWER ? 1 : 2),
         fetchStitchedCloudMask(t, FES_WEST_BBOX, 1, 2, 1024, 'msg_fes:clm'),
-        fetchEumetsatCloudMaskExtent(t, KURDISTAN_BBOX, 1536, 1536),
+        fetchEumetsatCloudMaskExtent(t, KURDISTAN_BBOX, LOW_POWER ? 1024 : 1536, LOW_POWER ? 1024 : 1536),
         fetchEumetsatPrecipExtent(t, IODC_DISC_BBOX, 1024, 1024)
       ]);
       if (current) setPrecipCanvas(precip);
@@ -327,6 +342,7 @@ export const CesiumGlobe: React.FC<CesiumGlobeProps> = ({
    */
   useEffect(() => {
     let current = true;
+    if (LOW_POWER) return;
     const date = isoDaysAgo(1);
     Promise.all(
       GEOSAT_REGIONS.map(async (region) => {
@@ -375,41 +391,55 @@ export const CesiumGlobe: React.FC<CesiumGlobeProps> = ({
     if (!viewer || !ready || viewer.isDestroyed()) return;
 
     let disposed = false;
-    let borders: Cesium.GeoJsonDataSource | null = null;
+    let borderPrimitive: Cesium.GroundPolylinePrimitive | null = null;
 
+    /*
+     * BOUNDARY LINES as ONE ground primitive.
+     *
+     * The GeoJsonDataSource version made an entity per line and re-evaluated all of them every
+     * frame. This builds the same terrain-clamped lines as a single batched primitive: one draw,
+     * no per-entity update cost.
+     */
     (async () => {
       try {
-        // 50m, not 110m: twice the coastline and border detail for the same job.
-        /*
-         * BOUNDARY LINES, not country polygons.
-         *
-         * Polygons were the obvious source, and they do not work: Cesium refuses to draw outlines
-         * on terrain-clamped polygon geometry — it logs "Entity geometry outlines are unsupported
-         * on terrain. Outlines will be disabled." So clamping the polygons to the ground, which is
-         * what makes borders sit on the terrain, silently deleted the borders themselves.
-         *
-         * Polyline geometry has no such restriction and clamps properly, so borders follow the
-         * terrain — visible over Kurdistan's mountains rather than buried at sea level.
-         */
+        if (!Cesium.GroundPolylinePrimitive.isSupported(viewer.scene)) return;
         const url = new URL('data/ne_50m_admin_0_boundary_lines_land.geojson', document.baseURI).href;
-        const ds = await Cesium.GeoJsonDataSource.load(url, {
-          stroke: Cesium.Color.fromCssColorString('#7dd3fc'),
-          strokeWidth: 2,
-          clampToGround: true
-        });
-        // Never added, so nothing owns it; DataSource has no destroy() — it is released with
-        // the collection. Just drop the reference.
+        const geo = await (await fetch(url)).json();
         if (disposed || viewer.isDestroyed()) return;
-        for (const entity of ds.entities.values) {
-          if (!entity.polyline) continue;
-          entity.polyline.clampToGround = new Cesium.ConstantProperty(true);
-          entity.polyline.material = new Cesium.ColorMaterialProperty(
-            Cesium.Color.fromCssColorString('#7dd3fc')
+
+        const instances: Cesium.GeometryInstance[] = [];
+        const addLine = (coords: number[][]) => {
+          if (coords.length < 2) return;
+          const flat: number[] = [];
+          for (const c of coords) flat.push(c[0], c[1]);
+          instances.push(
+            new Cesium.GeometryInstance({
+              geometry: new Cesium.GroundPolylineGeometry({
+                positions: Cesium.Cartesian3.fromDegreesArray(flat),
+                width: 2,
+                // Coarser granularity: far fewer segments to drape.
+                granularity: 0.02
+              })
+            })
           );
-          entity.polyline.width = new Cesium.ConstantProperty(2);
+        };
+        for (const f of geo.features ?? []) {
+          const g = f.geometry;
+          if (g?.type === 'LineString') addLine(g.coordinates);
+          else if (g?.type === 'MultiLineString') for (const l of g.coordinates) addLine(l);
         }
-        borders = ds;
-        viewer.dataSources.add(ds);
+
+        borderPrimitive = new Cesium.GroundPolylinePrimitive({
+          geometryInstances: instances,
+          appearance: new Cesium.PolylineMaterialAppearance({
+            material: Cesium.Material.fromType('Color', {
+              color: Cesium.Color.fromCssColorString('#7dd3fc')
+            })
+          }),
+          asynchronous: true
+        });
+        viewer.scene.groundPrimitives.add(borderPrimitive);
+        viewer.scene.requestRender();
       } catch (err) {
         console.warn('[Cesium] borders unavailable:', err);
       }
@@ -447,6 +477,12 @@ export const CesiumGlobe: React.FC<CesiumGlobeProps> = ({
       return 300_000;
     };
 
+    // One LabelCollection instead of ~1,500 entities, and not terrain-clamped: clamping makes
+    // every label resample terrain heights as tiles stream in. Depth testing against terrain is
+    // off, so ground-level labels stay visible without it.
+    const labels = new Cesium.LabelCollection({ scene: viewer.scene });
+    viewer.scene.primitives.add(labels);
+
     const addPlaces = (features: any[]) => {
       for (const feature of features) {
         const props = feature.properties ?? {};
@@ -457,29 +493,21 @@ export const CesiumGlobe: React.FC<CesiumGlobeProps> = ({
 
         // The regional file carries `pop`, the global one `pop_max`; either may be absent.
         const population = Number(props.pop ?? props.pop_max ?? 0) || 0;
+        if (LOW_POWER && population < 100_000) continue;
 
-        viewer.entities.add({
-          id: `__place_${props.name}_${lon}_${lat}`,
-          // Ground level: no altitude, and clamped to the terrain so a label in the mountains
-          // sits on the slope rather than at sea level or in the air.
+        labels.add({
           position: Cesium.Cartesian3.fromDegrees(lon, lat, 0),
-          label: {
-            text: String(props.name ?? ''),
-            font: '11px sans-serif',
-            style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-            fillColor: Cesium.Color.WHITE,
-            outlineColor: Cesium.Color.fromCssColorString('#0b111c'),
-            outlineWidth: 2,
-            pixelOffset: new Cesium.Cartesian2(0, -8),
-            // A map label belongs on the map. It depth-tests normally, so terrain and anything
-            // drawn above it occludes it the way you would expect. Previously it floated at
-            // 26 km with depth testing disabled, which made every name hang in the sky.
-            heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
-            distanceDisplayCondition: new Cesium.DistanceDisplayCondition(
-              0,
-              visibilityRange(population)
-            )
-          }
+          text: String(props.name ?? ''),
+          font: '11px sans-serif',
+          style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+          fillColor: Cesium.Color.WHITE,
+          outlineColor: Cesium.Color.fromCssColorString('#0b111c'),
+          outlineWidth: 2,
+          pixelOffset: new Cesium.Cartesian2(0, -8),
+          distanceDisplayCondition: new Cesium.DistanceDisplayCondition(
+            0,
+            visibilityRange(population)
+          )
         });
       }
     };
@@ -497,6 +525,7 @@ export const CesiumGlobe: React.FC<CesiumGlobeProps> = ({
           });
         }
         addPlaces(features);
+        viewer.scene.requestRender();
       } catch (err) {
         console.warn(`[Cesium] ${file} unavailable:`, err);
       }
@@ -512,8 +541,11 @@ export const CesiumGlobe: React.FC<CesiumGlobeProps> = ({
 
     return () => {
       disposed = true;
-      if (borders && viewer && !viewer.isDestroyed()) viewer.dataSources.remove(borders, true);
-      borders = null;
+      if (!viewer.isDestroyed()) {
+        if (borderPrimitive) viewer.scene.groundPrimitives.remove(borderPrimitive);
+        viewer.scene.primitives.remove(labels);
+      }
+      borderPrimitive = null;
     };
   }, [ready]);
 
@@ -574,7 +606,7 @@ export const CesiumGlobe: React.FC<CesiumGlobeProps> = ({
           ),
           height: heightM,
           material: new Cesium.ImageMaterialProperty({
-            image: canvas.toDataURL('image/png'),
+            image: canvas,
             transparent: true
           })
         }
@@ -641,7 +673,8 @@ export const CesiumGlobe: React.FC<CesiumGlobeProps> = ({
         );
       }
     }
-  }, [mode, nasaDate, polarCanvas, precipCanvas, geoSat, showRadar, overlays, ready]);
+    viewer.scene.requestRender();
+  }, [mode, nasaDate, polarCanvas, precipCanvas, showRadar, overlays, ready]);
 
   // ---- Sky, sun and relief ------------------------------------------------------------------
   // Sky is always on: a bare globe with no atmosphere reads as a rendering fault.
@@ -649,12 +682,12 @@ export const CesiumGlobe: React.FC<CesiumGlobeProps> = ({
     const viewer = viewerRef.current;
     if (!viewer || viewer.isDestroyed()) return;
     const scene = viewer.scene;
-    scene.skyAtmosphere.show = true;
-    if (scene.skyBox) scene.skyBox.show = true;
-    scene.sun.show = true;
-    scene.moon.show = true;
-    scene.fog.enabled = true;
-    scene.globe.showGroundAtmosphere = true;
+    scene.skyAtmosphere.show = !LOW_POWER;
+    if (scene.skyBox) scene.skyBox.show = !LOW_POWER;
+    scene.sun.show = !LOW_POWER;
+    scene.moon.show = !LOW_POWER;
+    scene.fog.enabled = !LOW_POWER;
+    scene.globe.showGroundAtmosphere = !LOW_POWER;
   }, [ready]);
 
   /**
@@ -669,18 +702,20 @@ export const CesiumGlobe: React.FC<CesiumGlobeProps> = ({
     const viewer = viewerRef.current;
     if (!viewer || viewer.isDestroyed()) return;
     const globe = viewer.scene.globe;
-    globe.enableLighting = true;
-    globe.dynamicAtmosphereLighting = true;
-    globe.dynamicAtmosphereLightingFromSun = true;
+    globe.enableLighting = !LOW_POWER;
+    globe.dynamicAtmosphereLighting = !LOW_POWER;
+    globe.dynamicAtmosphereLightingFromSun = !LOW_POWER;
     // Keep lit ground near full brightness; the darkness should come from the terminator, not
     // from a blanket dimming of the day side.
     globe.lambertDiffuseMultiplier = 0.9;
+    viewer.scene.requestRender();
   }, [ready]);
 
   useEffect(() => {
     const viewer = viewerRef.current;
     if (!viewer || viewer.isDestroyed()) return;
     viewer.clock.currentTime = Cesium.JulianDate.now();
+    viewer.scene.requestRender();
   }, [ready]);
 
   // ---- Report status upward for the HUD -----------------------------------------------------
@@ -696,8 +731,12 @@ export const CesiumGlobe: React.FC<CesiumGlobeProps> = ({
       return;
     }
 
+    let lastKey = '';
     const emit = () => {
       const stats = getTerrainStats();
+      const key = `${stats.loaded}|${stats.failed}`;
+      if (key === lastKey && lastKey !== '') return;
+      lastKey = key;
       onStatusRef.current?.({
         ready: true,
         cloudCoveragePct: coveragePct,
@@ -708,7 +747,7 @@ export const CesiumGlobe: React.FC<CesiumGlobeProps> = ({
     };
 
     emit();
-    const interval = setInterval(emit, 1000);
+    const interval = setInterval(emit, 2000);
     return () => clearInterval(interval);
   }, [ready, frameTime, coveragePct]);
 

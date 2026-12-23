@@ -540,3 +540,66 @@ export async function fetchStitchedCloudMask(
   }
   return { canvas, coveragePct: Math.round((cloud / Math.max(total, 1)) * 1000) / 10 };
 }
+
+/**
+ * WHOLE-EARTH CLOUD COMPOSITE.
+ *
+ * `mumi:worldcloudmap_ir108` is EUMETSAT's multi-satellite infrared composite — Meteosat, GOES
+ * and Himawari stitched into one global picture every three hours, reaching about ±75° latitude.
+ * It is the only single product that covers the whole planet, so it is the base cloud layer.
+ *
+ * Requested in EPSG:3857 (Web Mercator) so it drops straight onto a web map with no resampling.
+ */
+export const WORLD_CLOUD_LAYER = 'mumi:worldcloudmap_ir108';
+/** Web Mercator's square world: longitude ±180, latitude ±85.0511. */
+export const WORLD_MERCATOR_LAT = 85.0511287798;
+const MERC_HALF = 20037508.34;
+
+export async function fetchWorldCloudCanvas(
+  hoursAgo = 0,
+  size = 2048
+): Promise<{ canvas: HTMLCanvasElement; frameTime: Date } | null> {
+  const STEP = 3 * 3_600_000;
+  const base = Math.floor((Date.now() - hoursAgo * 3_600_000) / STEP) * STEP;
+  const half = size / 2;
+  // Four JPEG quarters: the server took 24 s for one 2048px PNG, and under 1 s for these.
+  const quarters = [
+    { x: 0, y: 0, bbox: [-MERC_HALF, 0, 0, MERC_HALF] },
+    { x: half, y: 0, bbox: [0, 0, MERC_HALF, MERC_HALF] },
+    { x: 0, y: half, bbox: [-MERC_HALF, -MERC_HALF, 0, 0] },
+    { x: half, y: half, bbox: [0, -MERC_HALF, MERC_HALF, 0] }
+  ];
+  // The newest slot is not always published yet, so walk back a few steps.
+  for (let k = 0; k < 4; k++) {
+    const frameTime = new Date(base - k * STEP);
+    try {
+      const images = await Promise.all(
+        quarters.map((q) => {
+          const params = new URLSearchParams({
+            service: 'WMS',
+            version: '1.3.0',
+            request: 'GetMap',
+            layers: WORLD_CLOUD_LAYER,
+            bbox: q.bbox.join(','),
+            width: String(half),
+            height: String(half),
+            crs: 'EPSG:3857',
+            format: 'image/jpeg',
+            time: frameTime.toISOString()
+          });
+          return loadImage(`${EUMETVIEW_WMS}?${params.toString()}`);
+        })
+      );
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = size;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return null;
+      images.forEach((img, i) => ctx.drawImage(img, quarters[i].x, quarters[i].y));
+      return { canvas, frameTime };
+    } catch {
+      // not published yet, try the previous 3-hour slot
+    }
+  }
+  console.warn('[EUMETSAT] no world cloud composite found');
+  return null;
+}

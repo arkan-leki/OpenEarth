@@ -61,7 +61,7 @@ function gibsTrueColorUrl(daysAgo: number, dateIso?: string): string {
   const date = dateIso || new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10);
   return (
     'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/' +
-    'VIIRS_SNPP_CorrectedReflectance_TrueColor/default/' +
+    'VIIRS_NOAA21_CorrectedReflectance_TrueColor/default/' +
     `${date}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`
   );
 }

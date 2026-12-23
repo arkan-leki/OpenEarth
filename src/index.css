@@ -68,3 +68,46 @@
 .cesium-credit-logoContainer {
   display: none !important;
 }
+
+/* ---------------------------------------------------------------------------
+   Map controls: dark glass over the map, like the instruments of a cockpit
+   window rather than cards on a page. `oe-solid` is the visitor's own choice.
+   --------------------------------------------------------------------------- */
+.oe-panel {
+  background: rgba(24, 30, 38, 0.72);
+  backdrop-filter: blur(6px);
+}
+.oe-solid .oe-panel {
+  background: #1b222b;
+  backdrop-filter: none;
+}
+.oe-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+}
+.oe-loading {
+  background: linear-gradient(90deg, transparent, #fff, transparent) 0 0 / 40% 100% no-repeat;
+  animation: oe-loading 1.1s linear infinite;
+}
+@keyframes oe-loading {
+  from { background-position: -70% 0; }
+  to { background-position: 170% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .oe-loading { animation: none; background-size: 100% 100%; }
+}
+.oe-popup .maplibregl-popup-content {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #1b222b;
+  color: #fff;
+  font: 600 13px 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+.oe-popup .maplibregl-popup-tip {
+  border-top-color: #1b222b;
+  border-bottom-color: #1b222b;
+}
+/* Short windows: the least used buttons step aside so that none overlap. */
+@media (max-height: 460px) {
+  .oe-tall { display: none; }
+}
