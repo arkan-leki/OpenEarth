@@ -4,6 +4,7 @@ import {
   MapPin, MapPinned, Menu, Minus, Moon, Pause, Play, Plus, Radar, Ruler, Satellite, Search, Settings as Gear, SkipForward, Spline, SquareDashed,
   Cloudy, Tag, Thermometer, Tornado, Wind, X
 } from 'lucide-react';
+import { AirQuality, airStep, loadAirQuality } from '../services/airQuality';
 import { FIELDS, gradientOf } from '../services/forecast';
 import { Storm, activeStorms } from '../services/mapFeatures';
 import { MapId, OverlayId, Settings, View, convert, isForecast, unitOf } from '../services/maps';
@@ -288,7 +289,7 @@ export const AboutPanel: React.FC<{ lang: Lang }> = ({ lang }) => (
   <Side title="About OpenEarth">
     <div className="px-2 pb-2 text-[13px] leading-relaxed text-white/85 space-y-2.5">
       {ABOUT[lang].map(([name, text]) => <p key={name}><b>{name}</b> {text}</p>)}
-      <p dir="ltr" className="text-white/60">Data: EUMETSAT, NASA GIBS, NOAA, JMA, Environment and Climate Change Canada, ECMWF, RainViewer, Open-Meteo, GDACS. Map: Esri, Maxar, Natural Earth. Place names: Wikidata. Districts of Iraq and Syria: OCHA (CC BY 3.0 IGO).</p>
+      <p dir="ltr" className="text-white/60">Data: EUMETSAT, NASA GIBS, NOAA, JMA, Environment and Climate Change Canada, ECMWF, Copernicus Atmosphere Monitoring Service (CAMS), RainViewer, Open-Meteo, GDACS. Map: Esri, Maxar, Natural Earth. Place names: Wikidata. Districts of Iraq and Syria: OCHA (CC BY 3.0 IGO).</p>
     </div>
   </Side>
 );
@@ -501,11 +502,17 @@ const sky = (code: number): string =>
 
 export const PlaceCard: React.FC<{ place: Place; settings: Settings; onClose: () => void }> = ({ place, settings: s, onClose }) => {
   const [data, setData] = useState<PlaceWeather | null>(null);
+  const [air, setAir] = useState<AirQuality | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const abort = new AbortController();
     setData(null);
+    setAir(null);
     setFailed(false);
+    // An extra: without it the card simply shows the weather alone.
+    loadAirQuality(place.lat, place.lon, abort.signal)
+      .then((found) => !abort.signal.aborted && setAir(found))
+      .catch((err) => !abort.signal.aborted && console.warn('[air]', err));
     fetch(
       `https://api.open-meteo.com/v1/forecast?latitude=${place.lat.toFixed(3)}&longitude=${place.lon.toFixed(3)}&timezone=auto&forecast_days=6` +
         '&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum',
@@ -527,26 +534,36 @@ export const PlaceCard: React.FC<{ place: Place; settings: Settings; onClose: ()
       {data && (
         <>
           <div className="mt-1 flex items-end gap-3">
-            <span className="text-[38px] font-semibold leading-none tabular-nums">{temp(data.current.temperature_2m)}</span>
+            <span className="text-[38px] font-semibold leading-none tabular-nums"><bdi dir="ltr">{temp(data.current.temperature_2m)}</bdi></span>
             <span className="text-[13px] leading-snug text-white/80">
               {t(sky(data.current.weather_code))}<br />
               {t('Wind')} <bdi>{Math.round(convert('speed', data.current.wind_speed_10m, s))} {s.wind}</bdi><br />
               {t('Humidity')} <bdi>{data.current.relative_humidity_2m}%</bdi>
             </span>
           </div>
+          {air && air.aqi !== null && (
+            <p className="mt-3 flex items-center gap-2 text-[13px] leading-snug">
+              <span className="w-2.5 h-2.5 shrink-0 rounded-full" style={{ backgroundColor: airStep(air.aqi).colour }} />
+              <span>{t('Air quality')}: {t(airStep(air.aqi).label)} <bdi className="text-white/65 tabular-nums whitespace-nowrap">AQI {Math.round(air.aqi)}</bdi></span>
+            </p>
+          )}
           <table className="mt-3 w-full text-[13px] tabular-nums">
             <tbody>
               {data.daily.time.map((day, n) => (
                 <tr key={day} className="h-6">
                   <td className="font-medium whitespace-nowrap pe-2">{n === 0 ? t('Today') : weekdayText(new Date(`${day}T12:00:00Z`), 'UTC')}</td>
-                  <td className="text-white/70">{t(sky(data.daily.weather_code[n]))}</td>
+                  <td className="text-white/70 leading-tight">
+                    {t(sky(data.daily.weather_code[n]))}
+                    {air?.dusty.has(day) && <span className="block text-[12px] text-amber-300">{t('Dust possible')}</span>}
+                  </td>
                   <td className="text-end text-sky-300 whitespace-nowrap ps-1"><bdi>{data.daily.precipitation_sum[n] >= 0.5 ? `${Math.round(data.daily.precipitation_sum[n])} mm` : ''}</bdi></td>
-                  <td className="text-end w-9">{temp(data.daily.temperature_2m_max[n])}</td>
-                  <td className="text-end w-9 text-white/55">{temp(data.daily.temperature_2m_min[n])}</td>
+                  <td className="text-end w-9"><bdi dir="ltr">{temp(data.daily.temperature_2m_max[n])}</bdi></td>
+                  <td className="text-end w-9 text-white/55"><bdi dir="ltr">{temp(data.daily.temperature_2m_min[n])}</bdi></td>
                 </tr>
               ))}
             </tbody>
           </table>
+          {air && <p className="mt-2 text-[11px] leading-snug text-white/55">{t('Dust and air quality are rough model estimates.')} <bdi>CAMS, Open-Meteo</bdi></p>}
         </>
       )}
     </section>
