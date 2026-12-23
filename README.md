@@ -36,7 +36,8 @@ humidity, dew point and wet bulb.
 ## Features
 
 - **Time control:** step through past and coming hours, or play them as a film.
-- **Click the map** for the rain rate and cloud type; click a city for its forecast,
+- **Tap the map** from zoom 4 in to hear what it is like there: rain, snow, fog, dust, cloud or
+  clear, and who says so. Tap a city for its forecast,
   air quality and days with possible dust.
 - **Search** for a place or a tropical storm, in Latin or Arabic script.
 - **Day and night:** the night side darkens, with city lights on the satellite, radar and rain maps.
@@ -120,6 +121,8 @@ radar pictures are sorted into rain, cloud, fog and dust in background workers.
 - Asia and the Indian Ocean have infrared clouds over a still map, not photographs.
 - "Dust possible" and air quality in the city card are rough model estimates. Around Kurdistan
   it marked about two of three heavy dust days, but most marked days had no reported dust.
+- Satellites see little of the fog and dust near the ground. An airport within 30 km decides, for
+  the last hour or so; elsewhere the map says "Fog possible" and still misses about a third.
 - When one of the public services is down, the maps that use it stop updating.
 - Do not use it for decisions about safety. Follow your national weather service.
 
@@ -132,7 +135,8 @@ open `http://localhost:3000/?view=legacy`. It needs a strong graphics card.
 ## Data credits
 
 - **Weather:** EUMETSAT, NASA GIBS, NOAA, JMA, Environment and Climate Change Canada,
-  ECMWF (CC BY 4.0), Copernicus Atmosphere Monitoring Service (CAMS), [RainViewer](https://www.rainviewer.com/), Open-Meteo, GDACS
+  ECMWF (CC BY 4.0), Copernicus Atmosphere Monitoring Service (CAMS), [RainViewer](https://www.rainviewer.com/), Open-Meteo, airport
+  reports from the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/), GDACS
 - **Map:** Esri, Maxar, Natural Earth
 - **Place names:** Wikidata (CC0)
 - **Districts of Iraq and Syria:** OCHA (CC BY 3.0 IGO)

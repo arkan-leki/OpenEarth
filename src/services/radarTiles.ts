@@ -9,6 +9,8 @@ export interface Reading {
   kind: WeatherKind;
   /** Cloud-top height above sea level; null when there is no cloud. */
   metres: number | null;
+  /** At night: the fog picture shows water droplets near the ground, so fog or low cloud. */
+  droplets: boolean;
 }
 /**
  * 'live' is the picture of all satellites together; 'live-beyond' only the part Meteosat cannot see.

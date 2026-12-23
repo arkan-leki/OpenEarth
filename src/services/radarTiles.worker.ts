@@ -94,15 +94,30 @@ function darken(img: ImageData, z: number, x: number, y: number, time: number, m
   }
 }
 
+/** EUMETSAT's fog picture is green over fog and low cloud, but only in the dark. */
+const FOG_GREEN = 150;
+async function dropletsAt(x: number, y: number, lon: number, lat: number, time: number, signal: AbortSignal): Promise<boolean> {
+  if (lon >= 60 || darkness(lon, lat, time) < 0.8) return false;
+  const res = 3_000;
+  const size = 3;
+  const px = await picture('mtg_fd:rgb_fog', 10, time, { west: x - 1.5 * res, north: y + 1.5 * res, res, size }, 'image/png', signal);
+  let green = 0;
+  for (let i = 1; i < px.length; i += 4) green += px[i] / (size * size);
+  return green >= FOG_GREEN;
+}
+
 async function identify(lon: number, lat: number, time: number, signal: AbortSignal) {
   const res = 1_500;
   const size = 25;
   const x = (lon / 180) * HALF;
   const y = (Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) * HALF;
-  const out = await weather({ west: x - (size / 2) * res, north: y + (size / 2) * res, res, size }, time, signal);
+  const [out, droplets] = await Promise.all([
+    weather({ west: x - (size / 2) * res, north: y + (size / 2) * res, res, size }, time, signal),
+    dropletsAt(x, y, lon, lat, time, signal).catch(() => false)
+  ]);
   const middle = (size * size - 1) / 2;
   const kind = KINDS[out.kind[middle]].id;
-  return { kind, metres: kind === 'clear' || kind === 'dust' ? null : out.metres[middle] };
+  return { kind, droplets, metres: kind === 'clear' || kind === 'dust' ? null : out.metres[middle] };
 }
 
 const running = new Map<number, AbortController>();

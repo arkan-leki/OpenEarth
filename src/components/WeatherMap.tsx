@@ -9,9 +9,10 @@ import { isobars } from '../services/isobars';
 import { LayerSlot } from '../services/layerSlot';
 import { LonLat, activeStorms, areaKm2, collection, coordinateGrid, feature, greatCircle, nightBoundary, pathKm } from '../services/mapFeatures';
 import { MapId, OverlayId, Settings, View, isForecast, unitOf, valueText } from '../services/maps';
-import { KINDS, darkness, seenByMeteosat } from '../services/radarClassify';
-import { RADAR_BOUNDS, RADAR_MAX_ZOOM, RadarLayer, identifyWeather, prepareLive, radarTileUrl, registerRadarTiles } from '../services/radarTiles';
-import { measuredRain, modelRain, rainAt, rainReady, rainSourceAt, RainSource, registerRain } from '../services/rainTiles';
+import { Answer, Condition, conditionAt } from '../services/conditions';
+import { KINDS, darkness } from '../services/radarClassify';
+import { RADAR_BOUNDS, RADAR_MAX_ZOOM, RadarLayer, prepareLive, radarTileUrl, registerRadarTiles } from '../services/radarTiles';
+import { measuredRain, modelRain, rainReady, rainSourceAt, RainSource, registerRain } from '../services/rainTiles';
 import { City, Place, cityName, dataUrl, loadCities } from '../services/places';
 import { Lang, direction, isRtl, t as tr } from '../services/i18n';
 import { startWind } from '../services/windParticles';
@@ -120,6 +121,33 @@ function drawPill(text: string, [r, g, b]: [number, number, number], arrow: numb
     ctx.stroke();
   }
   return ctx.getImageData(0, 0, c.width, c.height);
+}
+
+/** From this zoom on, as the address shows it, a tap tells what it is like there. */
+const TELL_FROM = 4;
+const CONDITION: Record<Condition, string> = { snow: 'Snow', rain: 'Rain', dust: 'Dust', fog: 'Fog', cloud: 'Cloud', clear: 'Clear' };
+
+/** One plain word, and under it the details and who says so. */
+function conditionLabel(answer: Answer | null, rtl: boolean): HTMLElement[] {
+  const line = (text: string, style: string) => {
+    const el = document.createElement('div');
+    el.textContent = text;
+    el.style.cssText = style;
+    return el;
+  };
+  if (!answer) return [line(tr('No information here'), '')];
+  const { is, rate, seen, unsure, from, airport } = answer;
+  const kind = seen && KINDS.find((k) => k.id === seen.kind)?.label;
+  const details = [
+    rate !== undefined && `\u2066${rate.toFixed(1)} mm/h\u2069`,
+    kind && tr(kind),
+    seen?.metres && `${tr('top about')} \u2066${(seen.metres / 1000).toFixed(1)} km\u2069`,
+    airport ? `${tr('airport')} \u2066${airport.id}, ${Math.round(airport.km)} km\u2069` : tr(from)
+  ].filter(Boolean);
+  return [
+    line(tr(unsure ? (is === 'dust' ? 'Dust possible' : 'Fog possible') : CONDITION[is]), 'font-size:15px'),
+    line(details.join(rtl ? '، ' : ', '), 'font-weight:500;font-size:12px;opacity:.72')
+  ];
 }
 
 const setData = (map: maplibregl.Map, id: string, data: unknown) =>
@@ -602,7 +630,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
   useEffect(() => {
     if (!map || measuring) return;
     const label = document.createElement('div');
-    const popup = new maplibregl.Popup({ closeButton: false, maxWidth: '240px', className: 'oe-popup' }).setDOMContent(label);
+    const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, maxWidth: '240px', className: 'oe-popup' }).setDOMContent(label);
     let clicks = 0;
     const onClick = async (e: maplibregl.MapMouseEvent) => {
       const asked = ++clicks;
@@ -615,30 +643,26 @@ export const WeatherMap: React.FC<Props> = (props) => {
         popup.setLngLat(e.lngLat).addTo(map);
         return;
       }
+      let at: LonLat = [lng, lat];
       if (hit) {
-        const [lon, la] = (hit.geometry as unknown as { coordinates: LonLat }).coordinates;
-        call.current.onPlace({ name: String(hit.properties.name), lon, lat: la });
-        return;
+        at = (hit.geometry as unknown as { coordinates: LonLat }).coordinates;
+        call.current.onPlace({ name: String(hit.properties.name), lon: at[0], lat: at[1] });
+        // Its forecast opens in a card; what it is like right there is also said on the map.
       }
-      if (f) {
-        const v = f.value(lng, lat);
+      const drawn = f?.id === 'precipitation' ? f : null;
+      if (f && !drawn) {
+        const v = hit ? null : f.value(lng, lat);
         if (v === null) return;
         const { quantity } = FIELDS[f.id];
         label.textContent = `${valueText(quantity, v, s)}${quantity === 'temperature' || quantity === 'percent' ? '' : ` ${unitOf(quantity, s)}`}`;
         popup.setLngLat(e.lngLat).addTo(map);
-      } else if (m === 'radar' && t !== null) {
+      } else if (m !== 'hd' && (m === 'radar' || map.getZoom() + 1 >= TELL_FROM)) {
         label.dir = direction();
         label.textContent = tr('Checking…');
-        popup.setLngLat(e.lngLat).addTo(map);
-        const wet = await rainAt(lng, lat, t, clickState.current.rainModel).catch(() => null);
+        popup.setLngLat(hit ? at : e.lngLat).addTo(map);
+        const answer = await conditionAt(at[0], at[1], t ?? Date.now(), drawn, clickState.current.rainModel).catch(() => null);
         if (asked !== clicks) return; // a later click has moved the label
-        const rainText = !wet ? tr('No rain data here') : wet.rate < 0.1 ? `${tr('No rain')} (${tr(wet.from)})` : `${tr(wet.snow ? 'Snow' : 'Rain')} \u2066${wet.rate.toFixed(1)} mm/h\u2069 (${tr(wet.from)})`;
-        label.textContent = rainText;
-        if (seenByMeteosat(lng, lat) <= 0.5) return;
-        const reading = await identifyWeather(lng, lat, new Date(t)).catch(() => null);
-        if (asked !== clicks) return;
-        const name = KINDS.find((k) => k.id === reading?.kind)?.label;
-        if (name) label.textContent = `${rainText}. ${tr(name)}${reading?.metres ? `${isRtl(s.lang) ? '،' : ','} ${tr('top about')} \u2066${(reading.metres / 1000).toFixed(1)} km\u2069` : ''}`;
+        label.replaceChildren(...conditionLabel(answer, isRtl(s.lang)));
       }
     };
     const pointer = (e: maplibregl.MapMouseEvent) => {

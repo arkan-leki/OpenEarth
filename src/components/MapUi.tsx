@@ -289,7 +289,7 @@ export const AboutPanel: React.FC<{ lang: Lang }> = ({ lang }) => (
   <Side title="About OpenEarth">
     <div className="px-2 pb-2 text-[13px] leading-relaxed text-white/85 space-y-2.5">
       {ABOUT[lang].map(([name, text]) => <p key={name}><b>{name}</b> {text}</p>)}
-      <p dir="ltr" className="text-white/60">Data: EUMETSAT, NASA GIBS, NOAA, JMA, Environment and Climate Change Canada, ECMWF, Copernicus Atmosphere Monitoring Service (CAMS), RainViewer, Open-Meteo, GDACS. Map: Esri, Maxar, Natural Earth. Place names: Wikidata. Districts of Iraq and Syria: OCHA (CC BY 3.0 IGO).</p>
+      <p dir="ltr" className="text-white/60">Data: EUMETSAT, NASA GIBS, NOAA, JMA, Environment and Climate Change Canada, ECMWF, Copernicus Atmosphere Monitoring Service (CAMS), RainViewer, Open-Meteo, airport reports from Iowa State University (IEM), GDACS. Map: Esri, Maxar, Natural Earth. Place names: Wikidata. Districts of Iraq and Syria: OCHA (CC BY 3.0 IGO).</p>
     </div>
   </Side>
 );
