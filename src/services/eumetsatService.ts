@@ -455,7 +455,7 @@ export async function resolvePolarFrameTime(maxHoursBack = 24): Promise<Date | n
  * The polar IR frame as raw pixels, for client-side transparency.
  *
  * Unlike the tiled polar layer this is a single image over a whole-world extent, because keying
- * transparency on brightness means reading the pixels — which Cesium's tile pipeline cannot do.
+ * transparency on brightness means reading the pixels, which a tiled layer cannot do.
  * That costs sharpness at high zoom: this trades the streamed tiles for the transparency trick.
  */
 export async function fetchPolarCanvas(
@@ -513,7 +513,7 @@ export async function fetchStitchedCloudMask(
   const jobs: Array<Promise<void>> = [];
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
-      // Row 0 is the NORTH edge, matching the canvas and Cesium's own row order.
+      // Row 0 is the NORTH edge, matching the canvas row order.
       const sub: LonLatBbox = {
         minLon: bbox.minLon + col * lonStep,
         maxLon: bbox.minLon + (col + 1) * lonStep,

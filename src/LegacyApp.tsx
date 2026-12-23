@@ -58,9 +58,6 @@ export default function LegacyApp() {
   const [weatherPayload, setWeatherPayload] = useState<KurdistanWeatherPayload>(FALLBACK_WEATHER_DATA);
   const [, setIsWeatherLoading] = useState<boolean>(false);
 
-  // The Cesium globe lives on its own page (see GLOBE_VIEW), so this component never has to
-  // host two WebGL engines at once.
-
   // Selected landmark in Kurdistan (default: Erbil Citadel)
   const [selectedLandmarkId, setSelectedLandmarkId] = useState<string>('erbil');
 
@@ -527,7 +524,7 @@ export default function LegacyApp() {
         }}
         className="absolute bottom-3 left-3 z-50 px-3 py-2 rounded-lg border border-white/10 bg-[#0b111c]/85 backdrop-blur-md text-[10px] font-semibold tracking-wider text-slate-300 hover:text-white transition-colors"
       >
-        &larr; CESIUM GLOBE
+        &larr; WEATHER MAP
       </button>
 
       {/* 1. Full-Screen 3D Topographic Simulation for Northern Iraq & Kurdistan */}
@@ -608,10 +605,6 @@ export default function LegacyApp() {
         onToggleHideAll={() => {
           setHideAll(prev => !prev);
           setIsSatelliteModalOpen(false);
-        }}
-        cesiumGlobe={false}
-        onToggleCesiumGlobe={() => {
-          window.location.href = '?view=globe';
         }}
         isDaytimeMode={isDaytimeMode}
         onToggleDaytimeMode={() => setIsDaytimeMode(prev => !prev)}
