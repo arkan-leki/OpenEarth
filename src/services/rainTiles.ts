@@ -1,6 +1,7 @@
-import * as maplibregl from 'maplibre-gl';
-import type { Box, Field } from './forecast';
+import type { Box } from './forecast';
 import { blur, smooth } from './radarClassify';
+import type { Numbers } from './radarTiles';
+import { sampler } from './sampler';
 
 /**
  * Measured rain and snow.
@@ -10,7 +11,6 @@ import { blur, smooth } from './radarClassify';
  * ground radar reaches, the forecast model fills in. All three are pictures or numbers in their own
  * scales: they are turned back into mm/h here and drawn in one set of colours.
  */
-const PROTOCOL = 'rain';
 const GIBS = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best';
 const IMERG = 'IMERG_Precipitation_Rate_30min';
 const MINUTE = 60_000;
@@ -115,6 +115,18 @@ export function rainReady(): Promise<void> {
   });
   asked = { at: Date.now(), done };
   return done;
+}
+
+/** Which frames exist, for a worker, so that it never has to ask for itself. */
+export interface RainState {
+  frames: Array<[number, string]>;
+  imergNewest: number;
+}
+export const rainState = (): RainState => ({ frames: [...frames], imergNewest });
+export function setRainState(state: RainState): void {
+  frames.clear();
+  for (const [time, path] of state.frames) frames.set(time, path);
+  imergNewest = state.imergNewest;
 }
 
 /** Every moment with measured rain, oldest first. Between the two sources lie a few empty hours. */
@@ -246,18 +258,25 @@ async function judge(times: number[], z: number, x: number, y: number): Promise<
   });
   const wet = new Float32Array(count);
   const repeated = new Float32Array(count);
+  // Comparing two pictures gives the same both ways: once per pair is enough.
+  const alike = all.map(() => new Float32Array(count));
   for (const [n, a] of all.entries()) {
-    if (!a) continue;
-    const alike = new Float32Array(count);
-    for (const [m, b] of all.entries()) {
-      if (!b || m === n) continue;
+    for (let m = n + 1; a && m < all.length; m++) {
+      const b = all[m];
+      if (!b) continue;
       const both = soft(a.fine.map((v, p) => v * b.fine[p]), radius(12));
-      for (let p = 0; p < count; p++) alike[p] += Math.max(0, both[p] / Math.sqrt(a.power[p] * b.power[p] + 1e-4)) / (all.length - 1);
+      for (let p = 0; p < count; p++) {
+        const share = Math.max(0, both[p] / Math.sqrt(a.power[p] * b.power[p] + 1e-4)) / (all.length - 1);
+        alike[n][p] += share;
+        alike[m][p] += share;
+      }
     }
-    for (let p = 0; p < count; p++) {
+  }
+  for (const [n, a] of all.entries()) {
+    for (let p = 0; a && p < count; p++) {
       if (!a.amount[p]) continue;
       wet[p]++;
-      if (alike[p] > 0.25) repeated[p]++;
+      if (alike[n][p] > 0.25) repeated[p]++;
     }
   }
   if (!repeated.some(Boolean)) return trust;
@@ -274,7 +293,7 @@ async function trustAt(z: number, x: number, y: number): Promise<(col: number, r
   return (col, row) => trust[(y0 + (row >> up)) * TRUST_SIZE + x0 + (col >> up)];
 }
 
-async function measuredTile(source: RainSource, z: number, x: number, y: number, signal: AbortSignal): Promise<ImageData> {
+export async function measuredTile(source: RainSource, z: number, x: number, y: number, signal: AbortSignal): Promise<ImageData> {
   const [img, trust] = await Promise.all([pixels(pictureUrl(source, z, x, y), signal), source.kind === 'radar' ? trustAt(z, x, y) : null]);
   const { data: d, width: w, height: h } = img;
   const read = source.kind === 'radar' ? readRadar : readImerg;
@@ -332,22 +351,22 @@ export async function imergGrid(source: RainSource, box: Box): Promise<Float32Ar
   return rate;
 }
 
-const MODEL_SIZE = 512;
 /** The forecast model's rain, corrected by satellite, only where no ground radar reaches. */
-async function modelTile(field: Field, z: number, x: number, y: number, signal: AbortSignal): Promise<ImageData> {
+export async function modelTile(field: Numbers, z: number, x: number, y: number, signal: AbortSignal): Promise<ImageData> {
   const [cover, trust] = await Promise.all([pixels(coverageUrl(z, x, y), signal), trustAt(z, x, y)]);
   const size = cover.width;
   const missing = new Float32Array(size * size);
   for (let p = 0; p < missing.length; p++) missing[p] = Math.max(cover.data[p * 4 + 3] / 255, 1 - trust(p % size, Math.floor(p / size)));
   blur(missing, size, size, 4); // closes the thin gaps between neighbouring radars
   const img = new ImageData(size, size);
+  const raw = sampler(field.box, field.grids);
   const world = size * 2 ** z;
   for (let row = 0; row < size; row += 2) {
     const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y * size + row + 1)) / world))) * 180) / Math.PI;
     for (let col = 0; col < size; col += 2) {
       const gap = smooth(missing[row * size + col], 0.35, 0.65);
       if (gap <= 0) continue;
-      const v = field.raw(((x * size + col + 1) / world) * 360 - 180, lat);
+      const v = raw(((x * size + col + 1) / world) * 360 - 180, lat);
       if (!v) continue;
       const pos = place(Math.max(v[0] * 3600, 0.001));
       if (pos <= 0) continue;
@@ -358,32 +377,13 @@ async function modelTile(field: Field, z: number, x: number, y: number, signal: 
   return img;
 }
 
-const models = new Map<string, Field>();
-let registered = false;
-export function registerRain(): void {
-  if (registered) return;
-  registered = true;
-  maplibregl.addProtocol(PROTOCOL, async ({ url }, abort) => {
-    const [kind, key, z, x, y] = url.slice(PROTOCOL.length + 3).split('/');
-    const at = [Number(z), Number(x), Number(y)] as const;
-    if (kind !== 'model') return { data: await createImageBitmap(await measuredTile({ kind: kind as RainSource['kind'], time: Number(key) }, ...at, abort.signal)) };
-    const field = models.get(key);
-    if (!field) throw new Error('forecast no longer loaded');
-    return { data: await createImageBitmap(await modelTile(field, ...at, abort.signal)) };
-  });
+export interface RainAnswer {
+  rate: number;
+  snow: boolean;
+  from: string;
 }
-const raster = (tiles: string, tileSize: number, maxzoom: number): maplibregl.RasterSourceSpecification => ({ type: 'raster', tiles: [tiles], tileSize, maxzoom });
-export const measuredRain = ({ kind, time }: RainSource) =>
-  raster(`${PROTOCOL}://${kind}/${time}/{z}/{x}/{y}`, kind === 'radar' ? 512 : 256, kind === 'radar' ? 7 : 6);
-export function modelRain(field: Field) {
-  models.set(field.key, field);
-  if (models.size > 6) models.delete(models.keys().next().value as string);
-  return raster(`${PROTOCOL}://model/${field.key}/{z}/{x}/{y}`, MODEL_SIZE, 6);
-}
-
 /** Rain at one place, and who says so. */
-export async function rainAt(lon: number, lat: number, time: number, model: Field | null): Promise<{ rate: number; snow: boolean; from: string } | null> {
-  await rainReady();
+export async function rainAt(lon: number, lat: number, time: number, v: number[] | null): Promise<RainAnswer | null> {
   const source = rainSourceAt(time);
   if (!source) return null;
   const radar = source.kind === 'radar';
@@ -391,10 +391,9 @@ export async function rainAt(lon: number, lat: number, time: number, model: Fiel
   const { x, y, at } = lonLatPixel(lon, lat, z, size);
   const [col, row] = [(at / 4) % size, Math.floor(at / 4 / size)];
   if (radar && ((await pixels(coverageUrl(z, x, y))).data[at + 3] > 127 || (await trustAt(z, x, y))(col, row) < 0.5)) {
-    const v = model?.raw(lon, lat);
     return v ? { rate: Math.max(0, v[0] * 3600), snow: v[1] < 0.75, from: 'satellite and model, no usable radar here' } : null;
   }
   const { data } = await pixels(pictureUrl(source, z, x, y));
-  const v = data[at + 3] < 20 ? 0 : (radar ? readRadar : readImerg)(data[at], data[at + 1], data[at + 2]);
-  return { rate: Math.abs(v) > 0.001 ? rateAt(Math.abs(v)) : 0, snow: v < 0, from: radar ? 'ground radar' : 'NASA satellites' };
+  const seen = data[at + 3] < 20 ? 0 : (radar ? readRadar : readImerg)(data[at], data[at + 1], data[at + 2]);
+  return { rate: Math.abs(seen) > 0.001 ? rateAt(Math.abs(seen)) : 0, snow: seen < 0, from: radar ? 'ground radar' : 'NASA satellites' };
 }

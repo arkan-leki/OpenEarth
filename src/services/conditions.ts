@@ -2,7 +2,7 @@ import { AirportReport, airportReport } from './airports';
 import type { Field } from './forecast';
 import { seenByMeteosat } from './radarClassify';
 import { Reading, identifyWeather } from './radarTiles';
-import { rainAt } from './rainTiles';
+import { rainAt } from './fields';
 
 /** What it is like at one place, in one word: the answer to a tap on the map. */
 export type Condition = 'snow' | 'rain' | 'dust' | 'fog' | 'cloud' | 'clear';

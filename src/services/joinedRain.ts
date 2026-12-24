@@ -1,5 +1,6 @@
 import type { Box } from './forecast';
-import { imergGrid, rainReady, rainSourceAt } from './rainTiles';
+import { ecmwfGrids } from './ecmwf';
+import { imergGrid, rainSourceAt } from './rainTiles';
 import { angleFrom, blur, heightOf, smooth } from './radarClassify';
 import { SETTLED, steadyFetch } from './satellitePictures';
 
@@ -183,7 +184,6 @@ async function meteosat(time: number, box: Box, wantEstimate: boolean): Promise<
 export async function joinRain(time: number, box: Box, model: ModelGrids): Promise<{ grids: ModelGrids; whole: boolean }> {
   const { cols, rows } = box;
   const count = cols * rows;
-  await rainReady().catch(() => {});
   const found = rainSourceAt(time);
   const source = found?.kind === 'imerg' ? found : null;
   const [{ seen, whole }, measured] = await Promise.all([
@@ -229,4 +229,17 @@ export async function joinRain(time: number, box: Box, model: ModelGrids): Promi
   if (measured) rate.set(measured);
   for (let p = 0; p < count; p++) rate[p] /= 3600;
   return { grids: { rate, temperature, cloud, thick }, whole: whole && (!source || measured !== null) };
+}
+
+/** Rain, temperature, cloud and its thickness on the grid of a box; past hours can be corrected by satellites. */
+export async function precipitationNumbers(time: number, box: Box, corrected: boolean): Promise<{ grids: Float32Array[]; whole: boolean }> {
+  const [rate, temperature, cover, water, ice] = await ecmwfGrids(['tprate', '2t', 'tcc', 'tclw', 'tciw'], time, box);
+  const model: ModelGrids = {
+    rate, temperature,
+    cloud: cover.map((c) => c * 100),
+    // Water and ice in the column, kg/m2: a trace is a veil, half a kilogram hides the sun.
+    thick: water.map((w, p) => smooth(Math.log10(w + ice[p] + 1e-4), -2.4, -0.4))
+  };
+  const { grids: g, whole } = corrected ? await joinRain(time, box, model) : { grids: model, whole: true };
+  return { grids: [g.rate, g.temperature, g.cloud, g.thick], whole };
 }

@@ -4,15 +4,16 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 // MapLibre cannot find its worker by itself once bundled. Ship the file as it is: minifying it a second
 // time breaks it, and borders and names vanish from the built site only.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import { FIELDS, Field, FieldId, boxFor, boxServes, colourOf, forecastTiles, loadField, registerForecast } from '../services/forecast';
+import { forecastTiles, loadField, loadWorld, measuredRain, modelRain, registerFields } from '../services/fields';
+import { FIELDS, Field, FieldId, boxFor, boxServes, colourOf } from '../services/forecast';
 import { isobars } from '../services/isobars';
 import { LayerSlot } from '../services/layerSlot';
 import { LonLat, activeStorms, areaKm2, collection, coordinateGrid, feature, greatCircle, nightBoundary, pathKm } from '../services/mapFeatures';
 import { MapId, OverlayId, Settings, View, isForecast, unitOf, valueText } from '../services/maps';
 import { Answer, Condition, conditionAt } from '../services/conditions';
 import { KINDS, darkness } from '../services/radarClassify';
-import { RADAR_BOUNDS, RADAR_MAX_ZOOM, RadarLayer, prepareLive, radarTileUrl, registerRadarTiles } from '../services/radarTiles';
-import { measuredRain, modelRain, rainReady, rainSourceAt, RainSource, registerRain } from '../services/rainTiles';
+import { RADAR_BOUNDS, RADAR_MAX_ZOOM, RadarLayer, isSharp, prepareCover, prepareLive, radarTileUrl, registerRadarTiles } from '../services/radarTiles';
+import { rainReady, rainSourceAt, RainSource } from '../services/rainTiles';
 import { City, Place, cityName, dataUrl, loadCities } from '../services/places';
 import { Lang, direction, isRtl, t as tr } from '../services/i18n';
 import { startWind } from '../services/windParticles';
@@ -249,8 +250,11 @@ function visibleTiles(map: maplibregl.Map) {
   return [...tiles.values()];
 }
 
-/** The numbers of one forecast quantity for the view: refetched when time or view outgrow them. */
-function useField(map: maplibregl.Map | null, id: FieldId | null, time: number | null, moved: number, onProblem: Props['onProblem']): Field | null {
+/**
+ * The numbers of one forecast quantity for the view: refetched when time or view outgrow them.
+ * With `cover` also the whole Earth in coarse numbers, to fill what lies beyond the view's own.
+ */
+function useField(map: maplibregl.Map | null, id: FieldId | null, time: number | null, moved: number, onProblem: Props['onProblem'], cover = false): Field | null {
   const [field, setField] = useState<Field | null>(null);
   const latest = useRef<Field | null>(null);
   latest.current = field;
@@ -260,11 +264,20 @@ function useField(map: maplibregl.Map | null, id: FieldId | null, time: number |
     if (now?.id === id && now.time === time && boxServes(now.box, map)) return;
     let current = true;
     const box = now && now.id === id && boxServes(now.box, map) ? now.box : boxFor(map);
+    let detailed = false;
+    // Rain has its world numbers long before the satellites have corrected them: show those first.
+    if (cover && id === 'precipitation' && now?.id !== id) {
+      loadWorld(id, time)
+        .then((f) => current && !detailed && setField(f))
+        .catch(() => {});
+    }
     loadField(id, time, box)
       .then((f) => {
         if (!current) return;
+        detailed = true;
         setField(f);
         onProblem(null);
+        if (cover) loadWorld(id, time).catch(() => {});
       })
       .catch((err) => {
         console.warn('[forecast]', err);
@@ -275,7 +288,7 @@ function useField(map: maplibregl.Map | null, id: FieldId | null, time: number |
     return () => {
       current = false;
     };
-  }, [map, id, time, moved, onProblem]);
+  }, [map, id, time, moved, onProblem, cover]);
   return field && field.id === id ? field : null;
 }
 
@@ -289,7 +302,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
   const [moved, setMoved] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [cities, setCities] = useState<City[]>([]);
-  const slots = useRef<Record<'ground' | 'night' | 'shade' | 'beyond' | 'weather' | 'rain' | 'modelRain' | 'fires', LayerSlot> | null>(null);
+  const slots = useRef<Record<'ground' | 'night' | 'shade' | 'cover' | 'beyond' | 'weather' | 'rain' | 'modelRain' | 'fires', LayerSlot> | null>(null);
   const points = useRef<LonLat[]>([]);
   const redraw = useRef(() => {});
   /** Radar mode: what is still loading, and the moment of the clouds behind the rain. */
@@ -330,8 +343,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
     m.touchZoomRotate.disableRotation();
     m.keyboard.disableRotation();
     registerRadarTiles();
-    registerForecast();
-    registerRain();
+    registerFields();
 
     const report = () => {
       const c = m.getCenter().wrap();
@@ -346,6 +358,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
       slots.current = {
         ground: new LayerSlot(m, 'ground', 'above-ground'),
         night: new LayerSlot(m, 'nightlight', 'above-night'),
+        cover: new LayerSlot(m, 'cover', 'above-night'),
         beyond: new LayerSlot(m, 'beyond', 'above-weather'),
         weather: new LayerSlot(m, 'weather', 'above-weather'),
         shade: new LayerSlot(m, 'nightshade', 'above-shade'),
@@ -405,9 +418,12 @@ export const WeatherMap: React.FC<Props> = (props) => {
   }, [map, mode, forecast]);
 
   // ---- Weather pictures ----------------------------------------------------------------------
-  const field = useField(map, forecast, time, moved, problem);
+  const field = useField(map, forecast, time, moved, problem, upcoming.length === 0);
   // The night side moves slowly: every half hour is enough.
-  const night = mode === 'hd' || time === null ? null : Math.floor(time / 1_800_000) * 1_800_000;
+  // While the times of a newly chosen map are not known yet, the ground stays as it was.
+  const lastTime = useRef(Date.now());
+  if (time !== null) lastTime.current = time;
+  const night = mode === 'hd' ? null : Math.floor(lastTime.current / 1_800_000) * 1_800_000;
   const coloured = Boolean(forecast && forecast !== 'precipitation');
   useEffect(() => {
     const s = slots.current;
@@ -433,6 +449,23 @@ export const WeatherMap: React.FC<Props> = (props) => {
   const cloudTypes = mode === 'radar' && overlays.has('types');
   // Under the rain the satellite picture changes every half hour, so that the loop plays quickly.
   const cloudTime = mode === 'radar' && time !== null ? Math.floor(Math.min(time, Date.now() - 25 * 60_000) / 1_800_000) * 1_800_000 : null;
+  // The first picture of a satellite map starts as one small cover of the whole Earth. Once a moment
+  // is on screen the next one replaces it whole, and only then gets a cover, for moving around.
+  const coverTime = mode === 'live' ? time : mode === 'radar' && !cloudTypes ? cloudTime : null;
+  const covered = useRef<string | null>(null);
+  useEffect(() => {
+    if (coverTime === null) {
+      covered.current = null;
+      return;
+    }
+    if (covered.current === mode) return;
+    covered.current = mode;
+    prepareCover(coverTime);
+  }, [mode, coverTime]);
+  const playing = useRef(false);
+  /** The map whose picture is on screen: a picture of another map gives way to the cover at once. */
+  const onScreen = useRef<MapId | null>(null);
+  playing.current = upcoming.length > 0;
   useEffect(() => {
     const s = slots.current;
     if (!map || !s) return;
@@ -441,10 +474,14 @@ export const WeatherMap: React.FC<Props> = (props) => {
       s.weather.show(key, source, opacity, () => {
         call.current.onLoading(false);
         call.current.onShown(moment);
-      });
+        onScreen.current = mode;
+        if (mode === 'live' && !playing.current) prepareCover(moment);
+      }, {}, () => mode !== 'live' || isSharp(moment) || (onScreen.current !== null && onScreen.current !== mode));
     };
+    if (mode !== 'hd') s.cover.show(null);
     if (mode === 'hd') {
       const url = `${GIBS}/wmts/epsg3857/best/VIIRS_NOAA21_CorrectedReflectance_TrueColor/default/${day}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`;
+      s.cover.show(`hd-${day}`, raster(url, 256, 2));
       show(`hd-${day}`, raster(url, 256, 9), 1, 0);
     } else if (mode === 'live' && time !== null) {
       show(`live-${time}`, radarSource('live', time, false), FADE_CLOSE, time);
@@ -459,9 +496,11 @@ export const WeatherMap: React.FC<Props> = (props) => {
       call.current.onLoading(true);
       s.weather.show(key, source, FADE_CLOSE, () => {
         busy.current.clouds = false;
+        onScreen.current = mode;
         if (!busy.current.rain) call.current.onLoading(false);
         if (!rainOn) call.current.onShown(time); // with rain on, the rain says when this moment is on screen
-      }, paint);
+        if (!cloudTypes && !playing.current) prepareCover(cloudTime);
+      }, paint, () => cloudTypes || isSharp(cloudTime) || (onScreen.current !== null && onScreen.current !== mode));
     } else if (forecast) {
       if (field) show(field.key, raster(forecastTiles(field), 512, 5), forecast === 'precipitation' ? 1 : 0.84, field.time);
       else call.current.onLoading(true);

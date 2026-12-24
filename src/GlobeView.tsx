@@ -10,8 +10,8 @@ import { isoDaysAgo, photoCloudDate } from './services/baseMaps';
 import { ECMWF_CREDIT, newestRun } from './services/ecmwf';
 import { FORECAST_CREDIT, forecastTimes } from './services/forecast';
 import { DEFAULT_SETTINGS, MapId, OverlayId, Settings, View, isForecast, readAddress, writeAddress } from './services/maps';
-import { newestLiveFrame } from './services/radarTiles';
 import { RADAR_LOOP, rainMoments } from './services/rainTiles';
+import { newestLiveFrame } from './services/startup';
 
 const WeatherMap = React.lazy(() => import('./components/WeatherMap').then((m) => ({ default: m.WeatherMap })));
 
@@ -85,7 +85,7 @@ export const GlobeView: React.FC = () => {
           const last = list[list.length - 1];
           if (current) setMoments((old) => (old?.map === family && old.now === last ? old : { map: family, list, now: last }));
         } else {
-          const newest = (await newestLiveFrame())?.getTime();
+          const newest = await newestLiveFrame();
           if (!newest) throw new Error('no satellite frame');
           const step = 10 * MINUTE;
           const last = Math.floor(newest / step) * step;

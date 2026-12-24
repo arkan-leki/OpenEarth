@@ -2,7 +2,7 @@ import type * as maplibregl from 'maplibre-gl';
 
 /**
  * One place in the layer stack whose picture can be exchanged without a flash: the next picture
- * loads invisibly and takes over once all of its visible tiles are in.
+ * loads invisibly and takes over once all of its visible tiles are in, and `ready` agrees.
  */
 export class LayerSlot {
   private count = 0;
@@ -11,7 +11,7 @@ export class LayerSlot {
 
   constructor(private map: maplibregl.Map, private name: string, private before: string) {}
 
-  show(key: string | null, source?: maplibregl.RasterSourceSpecification, opacity: unknown = 1, onShown?: () => void, paint: Record<string, unknown> = {}): void {
+  show(key: string | null, source?: maplibregl.RasterSourceSpecification, opacity: unknown = 1, onShown?: () => void, paint: Record<string, unknown> = {}, ready = () => true): void {
     if (key === null || !source) {
       this.drop(this.next);
       this.drop(this.shown);
@@ -36,7 +36,7 @@ export class LayerSlot {
     const check = () => {
       // Tiles are asked for while drawing, so "loaded" means nothing before the first draw.
       if (++drawn < 2) map.triggerRepaint();
-      else if (map.getSource(id) && map.isSourceLoaded(id)) finish();
+      else if (map.getSource(id) && map.isSourceLoaded(id) && ready()) finish();
     };
     const finish = () => {
       cancel();

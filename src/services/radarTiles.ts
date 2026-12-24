@@ -1,5 +1,7 @@
 import * as maplibregl from 'maplibre-gl';
+import type { Box, FieldId } from './forecast';
 import type { WeatherKind } from './radarClassify';
+import type { RainAnswer, RainSource, RainState } from './rainTiles';
 
 /**
  * Radar weather as map tiles: only what is on screen is downloaded, and zooming in asks the
@@ -18,9 +20,27 @@ export interface Reading {
  * and 'night-shade' only its darkness, to lie over the coloured forecast maps.
  */
 export type RadarLayer = 'live' | 'live-beyond' | 'weather' | 'weather-night' | 'night' | 'night-shade';
-type Job =
-  | { type: RadarLayer; z: number; x: number; y: number; time: number }
-  | { type: 'identify'; lon: number; lat: number; time: number };
+/** The numbers of a forecast field, without its helpers, as a worker gets them. */
+export interface Numbers {
+  id: FieldId;
+  time: number;
+  box: Box;
+  grids: Float32Array[];
+}
+interface At {
+  z: number;
+  x: number;
+  y: number;
+}
+export type Job =
+  | ({ type: RadarLayer; time: number } & At)
+  | { type: 'identify'; lon: number; lat: number; time: number }
+  | ({ type: 'rain'; source: RainSource; state: RainState } & At)
+  | ({ type: 'rain-model'; field: Numbers; state: RainState } & At)
+  | { type: 'rain-at'; lon: number; lat: number; time: number; model: number[] | null; state: RainState }
+  | ({ type: 'paint'; field: Numbers; behind: Numbers | null } & At)
+  /** Rain and cloud numbers: the model alone, or for past hours corrected by satellites. */
+  | { type: 'precipitation'; time: number; box: Box; corrected: boolean; state: RainState };
 export type RadarRequest = (Job & { id: number }) | { type: 'abort'; id: number };
 export interface RadarReply {
   id: number;
@@ -29,6 +49,8 @@ export interface RadarReply {
   /** False when a satellite did not answer: show it, but do not keep it. */
   whole?: boolean;
   reading?: Reading;
+  rain?: RainAnswer | null;
+  grids?: Float32Array[];
   error?: string;
 }
 
@@ -37,20 +59,35 @@ export const RADAR_BOUNDS: [number, number, number, number] = [-70, -70, 116, 70
 export const RADAR_MAX_ZOOM = 7;
 
 const waiting = new Map<number, (reply: RadarReply) => void>();
-let workers: Worker[] | null = null;
+const workers: Worker[] = [];
 let nextId = 0;
+/** Two draw pictures; the third unpacks forecast files, which would hold the pictures up for seconds. */
+const PAINTERS = 2;
+const NUMBERS = PAINTERS;
 
-function run(job: Job, signal?: AbortSignal): Promise<RadarReply> {
-  workers ??= [0, 1].map(() => {
-    const worker = new Worker(new URL('./radarTiles.worker.ts', import.meta.url), { type: 'module' });
+function workerFor(job: Job, id: number): Worker {
+  let n = id % PAINTERS;
+  if (job.type === 'precipitation') n = NUMBERS;
+  // Tiles judged by the same radar pictures go to the same worker, which remembers its verdict.
+  else if (job.type === 'rain' || job.type === 'rain-model') {
+    const up = Math.max(0, job.z - 6);
+    n = ((job.x >> up) + (job.y >> up)) % PAINTERS;
+  }
+  let worker = workers[n];
+  if (!worker) {
+    worker = workers[n] = new Worker(new URL('./radarTiles.worker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data }: MessageEvent<RadarReply>) => {
       waiting.get(data.id)?.(data);
       waiting.delete(data.id);
     };
-    return worker;
-  });
+  }
+  return worker;
+}
+
+/** Heavy work happens in workers, so that the page itself never stands still. */
+export function run(job: Job, signal?: AbortSignal): Promise<RadarReply> {
   const id = nextId++;
-  const worker = workers[id % workers.length];
+  const worker = workerFor(job, id);
   return new Promise((resolve, reject) => {
     waiting.set(id, (reply) => (reply.error ? reject(new Error(reply.error)) : resolve(reply)));
     signal?.addEventListener('abort', () => worker.postMessage({ type: 'abort', id }));
@@ -91,11 +128,96 @@ export function prepareLive(time: number, tiles: Array<{ z: number; x: number; y
   for (const { z, x, y } of tiles) packedTile(`radarwx://live/${time}/${z}/${x}/${y}`).catch(() => {});
 }
 
+// ---- One full cover first, then the detail ---------------------------------------------------------
+/**
+ * One small picture of the whole Earth is quick. It fills every part of the view whose sharp tile
+ * is not in yet; MapLibre exchanges each piece in place as soon as its detail arrives.
+ */
+const COVER = '0/0/0';
+let cover: { time: number; ready: Promise<ImageBitmap> } | null = null;
+/** Clouds move little in this time: such a cover will do until the sharp tiles are in. */
+const NEAR = 35 * 60_000;
+const covers = (time: number) => cover !== null && Math.abs(cover.time - time) <= NEAR;
+export function prepareCover(time: number): void {
+  if (covers(time)) return;
+  const old = cover;
+  const ready = packedTile(`radarwx://live/${time}/${COVER}`).then((blob) => createImageBitmap(blob));
+  cover = { time, ready };
+  ready.catch(() => {
+    if (cover?.ready === ready) cover = null;
+  });
+  old?.ready.then((bitmap) => bitmap.close()).catch(() => {});
+}
+
+/** The part of the cover under a tile, enlarged by the map itself. */
+async function fromCover(url: string): Promise<ImageBitmap | null> {
+  const { time, z, x, y } = jobOf(url);
+  if (!cover || !covers(time)) return null;
+  const whole = await cover.ready;
+  const side = whole.width / 2 ** z;
+  return createImageBitmap(whole, x * side, y * side, side, side);
+}
+
+/** Sharp tiles on their way while a piece of the cover stands in for them. */
+const arriving = new Map<string, { sharp: Promise<Blob>; stop: AbortController }>();
+export const isSharp = (time: number): boolean => {
+  for (const url of arriving.keys()) if (jobOf(url).time === time) return false;
+  return true;
+};
+/** Asked again this soon, MapLibre meets the sharp tile on its way. */
+const SOON = 250;
+const RETRY = 20_000;
+const later = (ms: number) => new Date(Date.now() + ms);
+/** A tile that was provisional keeps its old end date unless it gets a new one. */
+const FINAL = 86_400_000;
+
+async function livePicture(url: string, signal: AbortSignal): Promise<{ data: ImageBitmap; expires: Date }> {
+  const sharp = async (blob: Promise<Blob>) => ({ data: await createImageBitmap(await blob), expires: later(FINAL) });
+  const known = arriving.get(url);
+  if (known) {
+    const stop = () => {
+      known.stop.abort();
+      arriving.delete(url);
+    };
+    signal.addEventListener('abort', stop);
+    try {
+      return await sharp(known.sharp);
+    } catch (err) {
+      const standIn = signal.aborted ? null : await fromCover(url).catch(() => null);
+      if (!standIn) throw err;
+      return { data: standIn, expires: later(RETRY) };
+    } finally {
+      signal.removeEventListener('abort', stop);
+      arriving.delete(url);
+    }
+  }
+  if (packed.has(url) || !covers(jobOf(url).time)) return sharp(packedTile(url, signal));
+  const stop = new AbortController();
+  const detail = packedTile(url, stop.signal);
+  const early = fromCover(url).then((data) => {
+    if (!data) throw new Error('no cover');
+    return { data, expires: later(SOON) };
+  });
+  const cancel = () => stop.abort();
+  signal.addEventListener('abort', cancel);
+  const first = await Promise.any([sharp(detail).then((r) => ({ ...r, sharp: true })), early.then((r) => ({ ...r, sharp: false }))]).finally(() =>
+    signal.removeEventListener('abort', cancel)
+  );
+  if (!first.sharp && !signal.aborted) {
+    const entry = { sharp: detail, stop };
+    arriving.set(url, entry);
+    // The tile may have left the screen before asking again: do not wait for it for ever.
+    detail.catch(() => {}).then(() => setTimeout(() => arriving.get(url) === entry && arriving.delete(url), 3_000));
+  }
+  return { data: first.data, expires: first.expires };
+}
+
 let registered = false;
 export function registerRadarTiles(): void {
   if (registered) return;
   registered = true;
   maplibregl.addProtocol('radarwx', async ({ url }, abort) => {
+    if (url.startsWith('radarwx://live/')) return livePicture(url, abort.signal);
     if (url.startsWith('radarwx://live')) return { data: await createImageBitmap(await packedTile(url, abort.signal)) };
     return { data: (await run(jobOf(url), abort.signal)).bitmap };
   });
@@ -107,23 +229,3 @@ export const radarTileUrl = (type: RadarLayer, frame: Date): string =>
 export async function identifyWeather(lon: number, lat: number, frame: Date): Promise<Reading | null> {
   return (await run({ type: 'identify', lon, lat, time: frame.getTime() })).reading ?? null;
 }
-
-/** The newest moment for which every one of these EUMETSAT layers is published. */
-async function newestOf(layers: string[]): Promise<Date | null> {
-  const newest = await Promise.all(
-    layers.map(async (layer) => {
-      // Asking a single layer costs 6 KB; it names its newest frame as the default time.
-      const res = await fetch(
-        `https://view.eumetsat.int/geoserver/${layer}/wms?service=WMS&version=1.3.0&request=GetCapabilities`,
-        { cache: 'no-store' }
-      );
-      const time = /name="time" default="([^"]+)"/.exec(await res.text())?.[1];
-      return time ? Date.parse(time) : NaN;
-    }).map((p) => p.catch(() => NaN))
-  );
-  const known = newest.filter(Number.isFinite);
-  return known.length ? new Date(Math.min(...known)) : null;
-}
-
-export const newestLiveFrame = () => newestOf(['mtg_fd/rgb_geocolour']);
-

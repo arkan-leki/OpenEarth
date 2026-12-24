@@ -234,7 +234,7 @@ async function message(run: number, step: number, param: Param): Promise<Float32
   const place = index.get(param);
   if (!place) throw new Error(`ECMWF has no ${param} for this hour`);
   // 4 MB each once unpacked.
-  return remember(messages, `${file}/${param}`, window.innerWidth < 700 ? 16 : 32, async () => {
+  return remember(messages, `${file}/${param}`, 20, async () => {
     const res = await fetch(`${file}.grib2`, { headers: { Range: `bytes=${place[0]}-${place[0] + place[1] - 1}` } });
     if (res.status !== 206) throw new Error(`ECMWF data ${res.status}`);
     return readGrib(await res.arrayBuffer());

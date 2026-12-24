@@ -1,7 +1,10 @@
 import { KINDS, WeatherOutput, classifyWeather, darkness } from './radarClassify';
 import type { RadarReply, RadarRequest } from './radarTiles';
 
+import { paintTile } from './forecast';
+import { precipitationNumbers } from './joinedRain';
 import { liveTile } from './liveTile';
+import { measuredTile, modelTile, rainAt, setRainState } from './rainTiles';
 import { HALF, TILE, View, latOf, lonOf, picture } from './satellitePictures';
 
 /** Downloads and classifies weather tiles off the main thread, so the globe keeps moving. */
@@ -130,8 +133,19 @@ self.onmessage = async ({ data }: MessageEvent<RadarRequest>) => {
   running.set(data.id, abort);
   let reply: RadarReply;
   try {
+    if ('state' in data) setRainState(data.state);
     if (data.type === 'identify') {
       reply = { id: data.id, reading: await identify(data.lon, data.lat, data.time, abort.signal) };
+    } else if (data.type === 'rain-at') {
+      reply = { id: data.id, rain: await rainAt(data.lon, data.lat, data.time, data.model) };
+    } else if (data.type === 'precipitation') {
+      reply = { id: data.id, ...(await precipitationNumbers(data.time, data.box, data.corrected)) };
+    } else if (data.type === 'rain' || data.type === 'rain-model' || data.type === 'paint') {
+      const { z, x, y } = data;
+      const img = await (data.type === 'rain' ? measuredTile(data.source, z, x, y, abort.signal)
+        : data.type === 'rain-model' ? modelTile(data.field, z, x, y, abort.signal)
+        : paintTile(data.field, data.behind, z, x, y));
+      reply = { id: data.id, bitmap: await createImageBitmap(img) };
     } else {
       const { z, x, y, time } = data;
       const live = data.type === 'live' || data.type === 'live-beyond';
@@ -154,5 +168,5 @@ self.onmessage = async ({ data }: MessageEvent<RadarRequest>) => {
     reply = { id: data.id, error: err instanceof Error ? err.message : String(err) };
   }
   running.delete(data.id);
-  self.postMessage(reply, { transfer: reply.bitmap ? [reply.bitmap] : [] });
+  self.postMessage(reply, { transfer: [...(reply.bitmap ? [reply.bitmap] : []), ...(reply.grids ?? []).map((g) => g.buffer)] });
 };

@@ -1,7 +1,6 @@
-import * as maplibregl from 'maplibre-gl';
-import { ecmwfGrids } from './ecmwf';
-import { joinRain } from './joinedRain';
+import type * as maplibregl from 'maplibre-gl';
 import { NIGHT_LIGHT, darkness } from './radarClassify';
+import type { Numbers } from './radarTiles';
 import { RAIN, snowColour } from './rainTiles';
 
 /**
@@ -13,7 +12,6 @@ import { RAIN, snowColour } from './rainTiles';
  * values are exact, and the colours are ours.
  */
 const SERVICE = 'https://geo.weather.gc.ca/geomet';
-const PROTOCOL = 'fcst';
 export const FORECAST_CREDIT = 'Environment and Climate Change Canada, GDPS 15 km';
 
 export type FieldId =
@@ -275,77 +273,20 @@ export interface Field {
   value: (lon: number, lat: number) => number | null;
 }
 
-const fields = new Map<string, Field>();
-const loading = new Map<string, Promise<Field>>();
-export function loadField(id: FieldId, time: number, box: Box): Promise<Field> {
-  const key = [id, time, box.west, box.south, box.east, box.north, box.cols].join('_');
-  const known = fields.get(key);
-  if (known) return Promise.resolve(known);
-  let job = loading.get(key);
-  if (!job) {
-    job = makeField(key, id, time, box).finally(() => loading.delete(key));
-    loading.set(key, job);
+/** One quantity of the Canadian model for a box. */
+export async function modelNumbers(id: FieldId, time: number, box: Box): Promise<Float32Array[]> {
+  const data = await Promise.all(FIELDS[id].layers.map((layer) => grid(layer, time, box)));
+  if (id !== 'wind-speed') return data;
+  // Speed and "blowing from" direction, to eastward and northward parts: those can be averaged.
+  const [speed, from] = data;
+  const u = new Float32Array(speed.length);
+  const v = new Float32Array(speed.length);
+  for (let i = 0; i < speed.length; i++) {
+    const a = (from[i] * Math.PI) / 180;
+    u[i] = -speed[i] * Math.sin(a);
+    v[i] = -speed[i] * Math.cos(a);
   }
-  return job;
-}
-
-let partial = 0;
-async function makeField(wanted: string, id: FieldId, time: number, box: Box): Promise<Field> {
-  const def = FIELDS[id];
-  let key = wanted;
-  let data: Float32Array[];
-  if (id === 'precipitation') {
-    const [rate, temperature, cover, water, ice] = await ecmwfGrids(['tprate', '2t', 'tcc', 'tclw', 'tciw'], time, box);
-    const model = {
-      rate, temperature,
-      cloud: cover.map((c) => c * 100),
-      // Water and ice in the column, kg/m2: a trace is a veil, half a kilogram hides the sun.
-      thick: water.map((w, p) => smooth(Math.log10(w + ice[p] + 1e-4), -2.4, -0.4))
-    };
-    const { grids: g, whole } = time <= Date.now() ? await joinRain(time, box, model) : { grids: model, whole: true };
-    data = [g.rate, g.temperature, g.cloud, g.thick];
-    // A source that did not answer gets another chance next time: keep this one under a name of its own.
-    if (!whole) key = `${wanted}_part${partial++}`;
-  } else data = await Promise.all(def.layers.map((layer) => grid(layer, time, box)));
-  if (id === 'wind-speed') {
-    // Speed and "blowing from" direction, to eastward and northward parts: those can be averaged.
-    const [speed, from] = data;
-    const u = new Float32Array(speed.length);
-    const v = new Float32Array(speed.length);
-    for (let i = 0; i < speed.length; i++) {
-      const a = (from[i] * Math.PI) / 180;
-      u[i] = -speed[i] * Math.sin(a);
-      v[i] = -speed[i] * Math.cos(a);
-    }
-    data = [u, v];
-  }
-  const raw = (lon: number, lat: number) => {
-    const { west, north, cols, rows } = box;
-    const span = box.east - west;
-    const x = (((((lon - west) % 360) + 360) % 360) / span) * cols - 0.5;
-    const y = ((north - lat) / (north - box.south)) * rows - 0.5;
-    if (x > cols || y < -1 || y > rows) return null;
-    const x0 = Math.min(cols - 1, Math.max(0, Math.floor(x)));
-    const y0 = Math.min(rows - 1, Math.max(0, Math.floor(y)));
-    const x1 = Math.min(cols - 1, x0 + 1);
-    const y1 = Math.min(rows - 1, y0 + 1);
-    const fx = Math.min(1, Math.max(0, x - x0));
-    const fy = Math.min(1, Math.max(0, y - y0));
-    return data.map((g) =>
-      (g[y0 * cols + x0] * (1 - fx) + g[y0 * cols + x1] * fx) * (1 - fy) +
-      (g[y1 * cols + x0] * (1 - fx) + g[y1 * cols + x1] * fx) * fy
-    );
-  };
-  const field: Field = {
-    key, id, time, box, grids: data, raw,
-    value: (lon, lat) => {
-      const v = raw(lon, lat);
-      return v && def.value(v);
-    }
-  };
-  fields.set(key, field);
-  if (fields.size > 40) fields.delete(fields.keys().next().value as string);
-  return field;
+  return [u, v];
 }
 
 // ---- Drawing: map tiles painted from the grid ----------------------------------------------------
@@ -355,11 +296,17 @@ const smooth = (v: number, lo: number, hi: number) => {
   return t * t * (3 - 2 * t);
 };
 
-function paintTile(field: Field, z: number, x: number, y: number): ImageData {
+/** `behind` is the whole Earth in coarse numbers, for what lies outside the field's own box. */
+export function paintTile(field: Numbers, behind: Numbers | null, z: number, x: number, y: number): ImageData {
+  const img = new ImageData(SIZE, SIZE);
+  if (behind) paintInto(img, behind, z, x, y);
+  paintInto(img, field, z, x, y);
+  return img;
+}
+function paintInto(img: ImageData, field: Numbers, z: number, x: number, y: number): void {
   const def = FIELDS[field.id];
   const lut = lutOf(def);
   const { box, grids: g } = field;
-  const img = new ImageData(SIZE, SIZE);
   const d = img.data;
   const world = SIZE * 2 ** z;
   const span = box.east - box.west;
@@ -403,7 +350,10 @@ function paintTile(field: Field, z: number, x: number, y: number): ImageData {
       const white = 128 + 118 * v[3];
       const wet = smooth(value, 0.05, 0.35) * 0.92;
       const alpha = wet + cloud * (1 - wet);
-      if (alpha <= 0.01) continue;
+      if (alpha <= 0.01) {
+        d[i + 3] = 0;
+        continue;
+      }
       const snow = 1 - smooth(v[1], 0, 1.5);
       const l = lutIndex(def, value);
       const snowRgb = snowColour(value);
@@ -415,18 +365,4 @@ function paintTile(field: Field, z: number, x: number, y: number): ImageData {
       d[i + 3] = 255 * alpha;
     }
   }
-  return img;
 }
-
-let registered = false;
-export function registerForecast(): void {
-  if (registered) return;
-  registered = true;
-  maplibregl.addProtocol(PROTOCOL, async ({ url }) => {
-    const [key, z, x, y] = url.slice(PROTOCOL.length + 3).split('/');
-    const field = fields.get(key);
-    if (!field) throw new Error('forecast no longer loaded');
-    return { data: await createImageBitmap(paintTile(field, Number(z), Number(x), Number(y))) };
-  });
-}
-export const forecastTiles = (field: Field): string => `${PROTOCOL}://${field.key}/{z}/{x}/{y}`;

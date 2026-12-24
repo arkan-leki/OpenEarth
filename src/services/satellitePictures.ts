@@ -105,9 +105,29 @@ export async function picture(
   }
 }
 
-/** Newest slot NASA is known to have per satellite, so only the first tile has to search for it. */
-const newestSlot = new Map<string, { slot: number; checked: number }>();
 const TEN = 10 * MINUTE;
+const LATE = 9;
+const nasaUrl = (layer: string, maxLevel: number, slot: number, level: number, row: number, col: number) =>
+  `${GIBS}/${layer}/default/${new Date(slot).toISOString().slice(0, 19)}Z/GoogleMapsCompatible_Level${maxLevel}/${level}/${row}/${col}.png`;
+
+/**
+ * Newest slot NASA has of a satellite. Its frames come out half an hour to an hour late, so the
+ * candidates are all asked at once, with one tiny tile each, and by the first tile only.
+ */
+const newestSlot = new Map<string, { asked: number; slot: Promise<number> }>();
+function newestNasa(layer: string, maxLevel: number): Promise<number> {
+  const known = newestSlot.get(layer);
+  if (known && Date.now() - known.asked < 5 * MINUTE) return known.slot;
+  const now = Math.floor(Date.now() / TEN) * TEN;
+  const slot = Promise.all(
+    Array.from({ length: LATE }, async (_, back) => {
+      const res = await fetch(nasaUrl(layer, maxLevel, now - back * TEN, 0, 0, 0), { method: 'HEAD' }).catch(() => null);
+      return res?.ok ?? false;
+    })
+  ).then((there) => now - Math.max(0, there.indexOf(true)) * TEN);
+  newestSlot.set(layer, { asked: Date.now(), slot });
+  return slot;
+}
 
 /** The part of a NASA geostationary layer under map tile z/x/y, at `size` pixels. */
 export async function nasaPicture(
@@ -126,23 +146,19 @@ export async function nasaPicture(
   const y0 = Math.floor(tile.y * zoom);
 
   const fetchAt = async (slot: number) => {
-    const stamp = `${new Date(slot).toISOString().slice(0, 19)}Z`;
     return Promise.all(
       Array.from({ length: across * across }, async (_, n) => {
         const col = n % across;
         const row = Math.floor(n / across);
-        const res = await fetch(
-          `${GIBS}/${layer}/default/${stamp}/GoogleMapsCompatible_Level${maxLevel}/${level}/${y0 + row}/${x0 + col}.png`,
-          { signal }
-        );
+        const res = await fetch(nasaUrl(layer, maxLevel, slot, level, y0 + row, x0 + col), { signal });
         return res.ok ? { col, row, image: await createImageBitmap(await res.blob()) } : null;
       })
     );
   };
 
   let slot = Math.floor(time / TEN) * TEN;
-  const known = newestSlot.get(layer);
-  if (known && Date.now() - known.checked < 5 * MINUTE) slot = Math.min(slot, known.slot);
+  const recent = Date.now() - time < LATE * TEN;
+  if (recent) slot = Math.min(slot, await newestNasa(layer, maxLevel));
   // NASA publishes a new frame piece by piece, so look for the newest one that is complete here.
   for (let back = 0; back <= 15; back++, slot -= TEN) {
     const parts = await fetchAt(slot);
@@ -150,7 +166,7 @@ export async function nasaPicture(
       for (const part of parts) part?.image.close();
       continue;
     }
-    if (back > 0 && Date.now() - time < 3 * 60 * MINUTE) newestSlot.set(layer, { slot, checked: Date.now() });
+    if (back > 0 && recent) newestSlot.set(layer, { asked: Date.now(), slot: Promise.resolve(slot) });
     const ctx = canvas2d(size);
     for (const part of parts) {
       if (!part) continue;
