@@ -152,18 +152,20 @@ function drawPill(text: string, [r, g, b]: [number, number, number], arrow: numb
 
 /** From this zoom on, as the address shows it, a tap tells what it is like there. */
 const TELL_FROM = 4;
-const CONDITION: Record<Condition, string> = { snow: 'Snow', rain: 'Rain', dust: 'Dust', fog: 'Fog', cloud: 'Cloud', clear: 'Clear' };
+const CONDITION: Record<Condition, string> = { snow: 'Snow', rain: 'Rain', dust: 'Dust', fog: 'Fog', cloud: 'Cloud', clear: 'Clear', white: 'Snow on the ground' };
 
 /** One plain word, and under it the details and who says so. */
-function conditionLabel(answer: Answer | null, rtl: boolean): HTMLElement[] {
+function conditionLabel(answer: Answer | null, { lang, utc, hour12 }: Settings): HTMLElement[] {
   if (!answer) return [labelLine(tr('No information here'), '')];
-  const { is, rate, seen, unsure, from, airport } = answer;
+  const rtl = isRtl(lang);
+  const { is, rate, seen, unsure, from, airport, at } = answer;
   const kind = seen && KINDS.find((k) => k.id === seen.kind)?.label;
   const details = [
     rate !== undefined && `\u2066${rate.toFixed(1)} mm/h\u2069`,
     kind && tr(kind),
     seen?.metres && `${tr('top about')} \u2066${(seen.metres / 1000).toFixed(1)} km\u2069`,
-    airport ? `${tr('airport')} \u2066${airport.id}, ${Math.round(airport.km)} km\u2069` : tr(from)
+    airport ? `${tr('airport')} \u2066${airport.id}, ${Math.round(airport.km)} km\u2069` : tr(from),
+    at && `\u2066${new Date(at).toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit', hour12, timeZone: utc ? 'UTC' : undefined })}\u2069`
   ].filter(Boolean);
   return [
     labelLine(tr(unsure ? (is === 'dust' ? 'Dust possible' : 'Fog possible') : CONDITION[is]), 'font-size:15px'),
@@ -408,7 +410,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
   const [moved, setMoved] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [cities, setCities] = useState<City[]>([]);
-  const slots = useRef<Record<'ground' | 'night' | 'shade' | 'cover' | 'beyond' | 'weather' | 'rain' | 'modelRain' | 'fires', LayerSlot> | null>(null);
+  const slots = useRef<Record<'ground' | 'night' | 'shade' | 'cover' | 'beyond' | 'weather' | 'rain' | 'modelRain' | 'snow' | 'fires', LayerSlot> | null>(null);
   const points = useRef<LonLat[]>([]);
   /** The satellite whose details are open. */
   const [picked, setPicked] = useState<number | null>(null);
@@ -477,6 +479,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
         beyond: new LayerSlot(m, 'beyond', 'above-weather'),
         weather: new LayerSlot(m, 'weather', 'above-weather'),
         shade: new LayerSlot(m, 'nightshade', 'above-shade'),
+        snow: new LayerSlot(m, 'snow', 'above-shade'),
         modelRain: new LayerSlot(m, 'model-rain', 'above-rain'),
         rain: new LayerSlot(m, 'rain', 'above-rain'),
         fires: new LayerSlot(m, 'fires', 'above-fires')
@@ -713,6 +716,15 @@ export const WeatherMap: React.FC<Props> = (props) => {
     slots.current?.fires.show(fires ? firesDay : null, raster(url, 512, 9));
   }, [map, fires, firesDay]);
 
+  const snowOn = overlays.has('snow') && (mode === 'live' || mode === 'hd');
+  // Snow changes slowly: while a loop plays, every three hours will do.
+  const snowStep = upcoming.length > 0 ? 180 * MINUTE : 10 * MINUTE;
+  const snowTime = mode === 'hd' ? Date.parse(day) : time && Math.floor(time / snowStep) * snowStep;
+  useEffect(() => {
+    const layer = mode === 'hd' ? 'snow-day' : 'snow';
+    slots.current?.snow.show(snowOn && snowTime ? `${layer}-${snowTime}` : null, snowTime ? raster(radarTileUrl(layer, new Date(snowTime)), 512, 7) : undefined, FADE_CLOSE);
+  }, [map, mode, snowOn, snowTime]);
+
   const windOn = overlays.has('wind');
   const wind = useField(map, windOn ? 'wind-speed' : null, mode === 'hd' ? null : hourOf(time), moved, problem);
   useEffect(() => {
@@ -867,7 +879,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
         popup.setLngLat(hit ? at : e.lngLat).addTo(map);
         const answer = await conditionAt(at[0], at[1], t ?? Date.now(), drawn, clickState.current.rainModel).catch(() => null);
         if (asked !== clicks) return; // a later click has moved the label
-        label.replaceChildren(...conditionLabel(answer, isRtl(s.lang)));
+        label.replaceChildren(...conditionLabel(answer, s));
       }
     };
     const pointer = (e: maplibregl.MapMouseEvent) => {

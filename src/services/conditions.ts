@@ -1,11 +1,11 @@
 import { AirportReport, airportReport } from './airports';
 import type { Field } from './forecast';
 import { seenByMeteosat } from './radarClassify';
-import { Reading, identifyWeather } from './radarTiles';
+import { Reading, identifyWeather, snowOnGround } from './radarTiles';
 import { rainAt } from './fields';
 
-/** What it is like at one place, in one word: the answer to a tap on the map. */
-export type Condition = 'snow' | 'rain' | 'dust' | 'fog' | 'cloud' | 'clear';
+/** What it is like at one place, in one word: the answer to a tap on the map. 'white' is snow lying on the ground. */
+export type Condition = 'snow' | 'rain' | 'dust' | 'fog' | 'cloud' | 'clear' | 'white';
 export interface Answer {
   is: Condition;
   /** mm/h, for rain and snow. */
@@ -15,6 +15,8 @@ export interface Answer {
   /** Which cloud the satellite sees, and how high its top is. */
   seen?: Reading;
   airport?: AirportReport;
+  /** When the snow on the ground was seen, in ms. */
+  at?: number;
   /** Who says so, in words the app can translate. */
   from: string;
 }
@@ -74,6 +76,9 @@ export function judgeSky(seen: Reading | null, model: ModelSky | null, airport: 
   return model && { is: model.cloud >= 50 ? 'cloud' : 'clear', from: 'model' };
 }
 
+/** A look from above this recent also tells that there is no cloud. */
+const RECENT = 4.5 * HOUR;
+
 /**
  * `drawn` is the rain and cloud on screen on the Rain & Clouds map, so that the answer never
  * disagrees with the picture; the other maps ask the radar.
@@ -86,16 +91,20 @@ export async function conditionAt(lon: number, lat: number, time: number, drawn:
   };
   const soon = <T>(ask: Promise<T>) => Promise.race([ask, new Promise<never>((_, fail) => setTimeout(() => fail(new Error('too slow')), PATIENCE))]);
   const onMap = drawn?.raw(lon, lat);
-  const [wet, seen, model, airport] = await Promise.all([
+  const [wet, seen, model, airport, white] = await Promise.all([
     onMap ? { rate: Math.max(0, onMap[0] * 3600), snow: onMap[1] < 0.75, from: past ? 'satellite and model' : 'model' }
       : past ? rainAt(lon, lat, time, rainModel).catch(quiet('rain')) : null,
     past && seenByMeteosat(lon, lat) > 0.5 ? soon(identifyWeather(lon, lat, new Date(time))).catch(quiet('satellite')) : null,
     soon(modelSky(lon, lat, time)).catch(quiet('model')),
-    soon(airportReport(lon, lat, time)).catch(quiet('airport'))
+    soon(airportReport(lon, lat, time)).catch(quiet('airport')),
+    past ? soon(snowOnGround(lon, lat, time)).catch(quiet('snow')) : null
   ]);
   if (wet && wet.rate >= WET) return { is: wet.snow ? 'snow' : 'rain', rate: wet.rate, from: wet.from };
   // Drizzle and light snow are easily missed from afar.
   if (airport && airport.km <= AT_AIRPORT_KM && (airport.rain || airport.snow)) return { is: airport.snow ? 'snow' : 'rain', from: 'airport', airport };
   if (!wet && model && model.rain >= WET && seen?.kind !== 'clear') return { is: isSnow(model.code) ? 'snow' : 'rain', rate: model.rain, from: 'model' };
-  return judgeSky(seen, model && onMap ? { ...model, cloud: onMap[2] } : model, airport);
+  const sky = judgeSky(seen, model && onMap ? { ...model, cloud: onMap[2] } : model, airport);
+  // An airport or a model can say cloud where the satellite looks down on snow.
+  if (white && !drawn && (sky?.is === 'clear' || (!sky?.seen && sky?.is === 'cloud' && time - white < RECENT))) return { is: 'white', at: white, from: 'satellite' };
+  return sky;
 }

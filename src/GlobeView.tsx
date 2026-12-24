@@ -413,7 +413,7 @@ export const GlobeView: React.FC = () => {
         )}
         <div className="w-full px-1.5 pb-1 grid grid-cols-[auto_1fr_auto] items-end gap-3">
           <div className="w-0 max-[699px]:w-auto min-[700px]:w-[172px]">
-            <div className="absolute left-1.5 bottom-7 max-[699px]:bottom-[108px]"><Legend map={map} rain={overlays.has('rain')} types={overlays.has('types')} past={time !== null && time <= Date.now()} settings={settings} /></div>
+            <div className="absolute left-1.5 bottom-7 max-[699px]:bottom-[108px]"><Legend map={map} rain={overlays.has('rain')} snow={overlays.has('snow')} types={overlays.has('types')} past={time !== null && time <= Date.now()} settings={settings} /></div>
             <span className="whitespace-pre tabular-nums max-[699px]:hidden">{positionText(view)}</span>
           </div>
           <div className="text-center truncate">© {(map === 'radar' || (map === 'live' && overlays.has('rain'))) && (

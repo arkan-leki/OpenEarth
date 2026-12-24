@@ -17,9 +17,10 @@ export interface Reading {
 /**
  * 'live' is the picture of all satellites together; 'live-beyond' only the part Meteosat cannot see.
  * 'weather-night' is the weather with its clouds dimmed where it is dark; 'night' is the ground,
- * and 'night-shade' only its darkness, to lie over the coloured forecast maps.
+ * and 'night-shade' only its darkness, to lie over the coloured forecast maps. 'snow' is snow lying
+ * on the ground, 'snow-day' the same for the daily photo.
  */
-export type RadarLayer = 'live' | 'live-beyond' | 'weather' | 'weather-night' | 'night' | 'night-shade';
+export type RadarLayer = 'live' | 'live-beyond' | 'weather' | 'weather-night' | 'night' | 'night-shade' | 'snow' | 'snow-day';
 /** The numbers of a forecast field, without its helpers, as a worker gets them. */
 export interface Numbers {
   id: FieldId;
@@ -35,6 +36,7 @@ interface At {
 export type Job =
   | ({ type: RadarLayer; time: number } & At)
   | { type: 'identify'; lon: number; lat: number; time: number }
+  | { type: 'snow-at'; lon: number; lat: number; time: number }
   | ({ type: 'rain'; source: RainSource; state: RainState } & At)
   | ({ type: 'rain-model'; field: Numbers; state: RainState } & At)
   | { type: 'rain-at'; lon: number; lat: number; time: number; model: number[] | null; state: RainState }
@@ -49,6 +51,7 @@ export interface RadarReply {
   /** False when a satellite did not answer: show it, but do not keep it. */
   whole?: boolean;
   reading?: Reading;
+  snow?: number | null;
   rain?: RainAnswer | null;
   grids?: Float32Array[];
   error?: string;
@@ -228,4 +231,9 @@ export const radarTileUrl = (type: RadarLayer, frame: Date): string =>
 
 export async function identifyWeather(lon: number, lat: number, frame: Date): Promise<Reading | null> {
   return (await run({ type: 'identify', lon, lat, time: frame.getTime() })).reading ?? null;
+}
+
+/** When snow was last seen lying there, in ms, or null. */
+export async function snowOnGround(lon: number, lat: number, time: number): Promise<number | null> {
+  return (await run({ type: 'snow-at', lon, lat, time })).snow ?? null;
 }

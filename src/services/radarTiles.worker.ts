@@ -5,6 +5,7 @@ import { paintTile } from './forecast';
 import { precipitationNumbers } from './joinedRain';
 import { liveTile } from './liveTile';
 import { measuredTile, modelTile, rainAt, setRainState } from './rainTiles';
+import { snowAt, snowOfDay, snowTile } from './snow';
 import { HALF, TILE, View, latOf, lonOf, picture } from './satellitePictures';
 
 /** Downloads and classifies weather tiles off the main thread, so the globe keeps moving. */
@@ -109,11 +110,11 @@ async function dropletsAt(x: number, y: number, lon: number, lat: number, time: 
   return green >= FOG_GREEN;
 }
 
+const mercator = (lon: number, lat: number) => [(lon / 180) * HALF, (Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) * HALF];
 async function identify(lon: number, lat: number, time: number, signal: AbortSignal) {
   const res = 1_500;
   const size = 25;
-  const x = (lon / 180) * HALF;
-  const y = (Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) * HALF;
+  const [x, y] = mercator(lon, lat);
   const [out, droplets] = await Promise.all([
     weather({ west: x - (size / 2) * res, north: y + (size / 2) * res, res, size }, time, signal),
     dropletsAt(x, y, lon, lat, time, signal).catch(() => false)
@@ -136,6 +137,9 @@ self.onmessage = async ({ data }: MessageEvent<RadarRequest>) => {
     if ('state' in data) setRainState(data.state);
     if (data.type === 'identify') {
       reply = { id: data.id, reading: await identify(data.lon, data.lat, data.time, abort.signal) };
+    } else if (data.type === 'snow-at') {
+      const [x, y] = mercator(data.lon, data.lat);
+      reply = { id: data.id, snow: await snowAt(x, y, data.time, abort.signal) };
     } else if (data.type === 'rain-at') {
       reply = { id: data.id, rain: await rainAt(data.lon, data.lat, data.time, data.model) };
     } else if (data.type === 'precipitation') {
@@ -159,6 +163,8 @@ self.onmessage = async ({ data }: MessageEvent<RadarRequest>) => {
       } else {
         const bitmap = await (data.type === 'night'
           ? nightTile(z, x, y, time, abort.signal)
+          : data.type === 'snow' ? snowTile(tileView(z, x, y, 0), time, abort.signal)
+          : data.type === 'snow-day' ? snowOfDay(tileView(z, x, y, 0), time, abort.signal)
           : data.type === 'night-shade' ? shadeTile(z, x, y, time)
           : weatherTile(z, x, y, time, abort.signal, data.type === 'weather-night'));
         reply = { id: data.id, bitmap };

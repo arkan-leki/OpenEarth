@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Check, ChevronDown, ChevronUp, CloudRain, Crosshair, Droplets, Flame, Gauge, Grid3x3, Info, Layers, LocateFixed, LucideIcon,
+  Check, ChevronDown, ChevronUp, CloudRain, Crosshair, Droplets, Flame, Snowflake, Gauge, Grid3x3, Info, Layers, LocateFixed, LucideIcon,
   MapPin, MapPinned, Menu, Minus, Moon, Orbit, Pause, Play, Plus, Radar, Ruler, Satellite, Search, Settings as Gear, SkipForward, Spline, SquareDashed,
   Cloudy, Tag, Thermometer, Tornado, Wind, X
 } from 'lucide-react';
@@ -179,6 +179,7 @@ export const OVERLAYS: Overlay[] = [
   { id: 'wind', label: 'Wind Animation', key: 'W', icon: Wind, on: (m) => m !== 'hd' },
   { id: 'isobars', label: 'Pressure Lines', key: 'I', icon: Spline, on: (m) => m !== 'hd' },
   { id: 'fires', label: 'Active Fires', key: 'F', icon: Flame, on: (m) => !isForecast(m) },
+  { id: 'snow', label: 'Snow on the Ground', key: 'H', icon: Snowflake, on: (m) => m === 'live' || m === 'hd' },
   { id: 'storms', label: 'Tropical Systems', key: 'S', icon: Tornado, on: always },
   { id: 'labels', label: 'Labels', key: 'L', icon: Tag, on: always },
   { id: 'values', label: 'City Values', key: 'E', icon: Thermometer, on: (m) => m !== 'hd' },
@@ -274,6 +275,7 @@ const ABOUT: Record<Lang, Array<[string, string]>> = {
     ['Rain & Clouds', "uses the European model (ECMWF), without radar. Past hours are corrected with EUMETSAT clouds and rain and NASA's satellite record; coming hours are the forecast alone."],
     ['Other forecasts', "come from Canada's 15 km world model, ten days ahead."],
     ['Satellite Orbits', 'shows the nine satellites these maps are made from, and the space station (ISS) in yellow, above the place where each one is. Six stay near one spot, with the small loop of their last 24 hours; the others circle the Earth, with their path ahead as a line. Tap one for its job, height and speed. The ISS also has live video from NASA, played by YouTube. Switch it on under Map Overlays.'],
+    ['Snow on the Ground', "colours lying snow bright cyan on the satellite maps, so that what stays white is cloud. It needs daylight: at night it shows the snow of the last daylight. Europe, Africa and the Middle East are seen every 10 minutes, India and Central Asia every 15, and the rest of the world every 3 hours, where some ice cloud can still pass for snow. HD uses NASA's snow map of the same day. Snow under cloud cannot be seen. Switch it on under Map Overlays."],
     ['Kurdistan Border', 'is approximate. It follows the edges of provinces and districts; no official border exists. Switch it on under Map Overlays.']
   ],
   ckb: [
@@ -283,6 +285,7 @@ const ABOUT: Record<Lang, Array<[string, string]>> = {
     ['باران و هەور', 'مۆدێلی ئەوروپی (ECMWF) بەکاردەهێنێت، بەبێ ڕادار. کاتژمێرەکانی ڕابردوو بە هەور و بارانی EUMETSAT و تۆماری ناسا ڕاست دەکرێنەوە. کاتژمێرەکانی داهاتوو تەنیا پێشبینین.'],
     ['پێشبینییەکانی تر', 'لە مۆدێلی جیهانیی ١٥ کیلۆمەتریی کەنەداوەن، بۆ دە ڕۆژی داهاتوو.'],
     ['خولگەی مانگە دەستکردەکان', 'ئەو نۆ مانگە دەستکردە پیشان دەدات کە ئەم نەخشانەیان لێ دروست دەکرێت، لەگەڵ وێستگەی ئاسمانی (ISS) بە زەرد، لەسەر ئەو شوێنەی هەریەکەیان لێیە. شەشیان لە نزیک یەک شوێن دەمێننەوە و هێڵێکی بچووک ٢٤ کاتژمێری ڕابردوویان پیشان دەدات؛ ئەوانی تر بەدەوری زەویدا دەسوڕێنەوە و ڕێگاکەیان بە هێڵ دیارە. کرتە لە یەکێکیان بکە بۆ بینینی کار و بەرزی و خێراییەکەی. ISS ڤیدیۆی ڕاستەوخۆی ناسای هەیە، لە ڕێگەی یوتیوبەوە. لە چینەکانی نەخشە کارای بکە.'],
+    ['بەفری سەر زەوی', 'لەسەر نەخشەکانی مانگی دەستکرد بەفری سەر زەوی بە شینی مەیلەو سەوز (فیرۆزەیی) ڕەنگ دەکات، بۆیە ئەوەی بە سپی دەمێنێتەوە هەورە. پێویستی بە ڕووناکی ڕۆژە: بە شەو بەفری دوایین ڕووناکی ڕۆژ پیشان دەدات. ئەوروپا و ئەفریقا و ڕۆژهەڵاتی ناوەڕاست هەر ١٠ خولەک، هیندستان و ئاسیای ناوەڕاست هەر ١٥ خولەک، و شوێنەکانی تر هەر ٣ کاتژمێر دەبینرێن، لەوێ هەندێک هەوری سەهۆڵین لەوانەیە وەک بەفر دەربکەوێت. بەفری ژێر هەور نابینرێت. لە چینەکانی نەخشە دەتوانیت پێی بکەیت.'],
     ['سنووری کوردستان', 'نزیکەییە. بە پێی لێواری پارێزگا و قەزاکانە؛ سنوورێکی فەرمی نییە. لە چینەکانی نەخشە دەتوانیت پێی بکەیت.']
   ],
   ar: [
@@ -292,6 +295,7 @@ const ABOUT: Record<Lang, Array<[string, string]>> = {
     ['المطر والغيوم', 'تستخدم النموذج الأوروبي (ECMWF) من دون رادار. تُصحح الساعات الماضية بسحب وأمطار EUMETSAT وسجل ناسا. الساعات القادمة توقعات فقط.'],
     ['التوقعات الأخرى', 'من النموذج العالمي الكندي بدقة 15 كم، لعشرة أيام قادمة.'],
     ['مدارات الأقمار الصناعية', 'تعرض الأقمار الصناعية التسعة التي صُنعت منها هذه الخرائط، ومحطة الفضاء (ISS) بالأصفر، فوق المكان الذي يوجد فيه كل منها. ستة تبقى قرب نقطة واحدة ويظهر مسارها الصغير في آخر 24 ساعة، والبقية تدور حول الأرض ويظهر مسارها كخط. انقر على أحدها لمعرفة عمله وارتفاعه وسرعته. ولمحطة الفضاء بث مباشر من ناسا عبر يوتيوب. فعّلها من طبقات الخريطة.'],
+    ['الثلج على الأرض', 'يلوّن الثلج المتراكم بالفيروزي على خرائط الأقمار الصناعية، فما يبقى أبيض هو سحاب. يحتاج إلى ضوء النهار: في الليل يعرض ثلج آخر ضوء نهار. تُرصد أوروبا وأفريقيا والشرق الأوسط كل 10 دقائق، والهند وآسيا الوسطى كل 15 دقيقة، وبقية العالم كل 3 ساعات، وهناك قد يبدو بعض السحاب الجليدي كالثلج. لا يمكن رؤية الثلج تحت السحاب. فعّله من طبقات الخريطة.'],
     ['حدود كردستان', 'تقريبية. تتبع حواف المحافظات والأقضية، ولا توجد حدود رسمية. يمكنك إظهارها من طبقات الخريطة.']
   ]
 };
@@ -441,7 +445,7 @@ const RainScale: React.FC = () => (
   </div>
 );
 
-export const Legend: React.FC<{ map: MapId; rain: boolean; types: boolean; past: boolean; settings: Settings }> = ({ map, rain, types, past, settings }) => {
+export const Legend: React.FC<{ map: MapId; rain: boolean; snow: boolean; types: boolean; past: boolean; settings: Settings }> = ({ map, rain, snow, types, past, settings }) => {
   if (map === 'precipitation') {
     return (
       <div className="space-y-1">
@@ -450,9 +454,15 @@ export const Legend: React.FC<{ map: MapId; rain: boolean; types: boolean; past:
       </div>
     );
   }
-  if (map === 'radar' || (map === 'live' && rain)) {
+  const white = snow && (map === 'live' || map === 'hd');
+  if (map === 'radar' || (map === 'live' && rain) || white) {
     return (
       <div className="space-y-1">
+        {white && (
+          <div className="oe-panel w-fit text-white rounded-md px-2 py-1 flex items-center gap-1.5 text-[11px] whitespace-nowrap">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#3fdfe8]" /> {t('Snow on the ground, seen by daylight')}
+          </div>
+        )}
         {map === 'radar' && types && (
           <div className="oe-panel text-white rounded-md px-2 py-1.5 grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px]">
             {KINDS.filter((k) => k.id !== 'clear').map((k) => (
