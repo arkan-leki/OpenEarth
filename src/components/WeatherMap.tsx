@@ -25,6 +25,8 @@ export interface MapApi {
   zoom: (by: number) => void;
   flyTo: (lon: number, lat: number, zoom: number) => void;
   undoMeasure: () => void;
+  /** Goes to where the space station is and opens its details. */
+  findStation: () => void;
 }
 export type Measuring = 'distance' | 'area' | null;
 
@@ -51,6 +53,8 @@ interface Props {
   onLoading: (loading: boolean) => void;
   onProblem: (text: string | null) => void;
   onPlace: (place: Place) => void;
+  /** Someone wants to see the live video from the space station. */
+  onVideo: () => void;
   onMeasure: (text: string, points: number) => void;
   onMeasureDone: () => void;
 }
@@ -175,9 +179,19 @@ const labelLine = (text: string, style: string) => {
 const MINUTE = 60_000;
 
 /** Keeps the satellites moving, with the details of the picked one beside it, until the returned function is called. */
-function showOrbits(map: maplibregl.Map, o: typeof import('../services/orbits'), sats: Orbiter[], fixed: number | null, picked: number | null): () => void {
+function showOrbits(map: maplibregl.Map, o: typeof import('../services/orbits'), sats: Orbiter[], fixed: number | null, picked: number | null, onVideo: () => void): () => void {
   const label = document.createElement('div');
   label.dir = direction();
+  const lines = document.createElement('div');
+  label.append(lines);
+  if (picked === o.STATION) {
+    const watch = document.createElement('button');
+    watch.textContent = tr('Watch live');
+    watch.style.cssText = 'margin:6px 0 2px;height:28px;padding:0 12px;border-radius:14px;background:#fff;color:#10151d;font-weight:700;cursor:pointer';
+    watch.onclick = onVideo;
+    label.append(watch);
+  }
+  const mark = (sat: Orbiter) => (sat.id === o.STATION ? { station: true } : {});
   const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, maxWidth: '240px', className: 'oe-popup', offset: 14 }).setDOMContent(label);
   const chosen = sats.find((s) => s.id === picked);
   let drawnAt = 0;
@@ -188,12 +202,12 @@ function showOrbits(map: maplibregl.Map, o: typeof import('../services/orbits'),
       const now = o.whereIs(sat, time);
       return now ? [{ sat, now }] : [];
     });
-    setData(map, 'satellites', collection(seen.map(({ sat, now }) => feature('Point', now.at, { id: sat.id, name: sat.name, anchor: sat.side === 'right' ? 'left' : sat.side === 'left' ? 'right' : 'top' }))));
+    setData(map, 'satellites', collection(seen.map(({ sat, now }) => feature('Point', now.at, { id: sat.id, name: sat.name, anchor: sat.side === 'right' ? 'left' : sat.side === 'left' ? 'right' : 'top', ...mark(sat) }))));
     const own = seen.find((s) => s.sat === chosen);
     if (own) {
       const { sat, now } = own;
       const style = 'font-weight:500;font-size:12px;opacity:.72';
-      label.replaceChildren(
+      lines.replaceChildren(
         labelLine(sat.name, 'font-size:15px'),
         labelLine(tr(sat.job), 'font-weight:500;font-size:12px'),
         labelLine(`${tr('Height')} \u2066${Math.round(now.height).toLocaleString('en')} km\u2069`, style),
@@ -208,8 +222,8 @@ function showOrbits(map: maplibregl.Map, o: typeof import('../services/orbits'),
     drawnAt = Date.now();
     setData(map, 'orbits', collection([
       ...sats.flatMap((s) => s.still ? [feature('LineString', o.pathOf(s, time - s.period * MINUTE, time, 10 * MINUTE), { kind: 'ahead' })] : [
-        feature('LineString', o.pathOf(s, time - 25 * MINUTE, time), { kind: 'past' }),
-        feature('LineString', o.pathOf(s, time, time + s.period * MINUTE), { kind: 'ahead' })
+        feature('LineString', o.pathOf(s, time - 25 * MINUTE, time), { kind: 'past', ...mark(s) }),
+        feature('LineString', o.pathOf(s, time, time + s.period * MINUTE), { kind: 'ahead', ...mark(s) })
       ]),
       ...(own ? [feature('LineString', o.ringAround(own.now.at, own.sat.reach), { kind: 'ring' })] : [])
     ]));
@@ -300,7 +314,7 @@ function addVectorLayers(map: maplibregl.Map): void {
   // A dark edge, so that the lines show on every map.
   layer({ id: 'orbits-under', type: 'line', source: 'orbits', filter: ['==', ['get', 'kind'], 'ahead'], layout: { 'line-join': 'round' }, paint: { 'line-color': '#0a141e', 'line-width': 4.2, 'line-opacity': 0.5 } });
   const path = (kind: string, paint: Record<string, unknown>) =>
-    layer({ id: `orbits-${kind}`, type: 'line', source: 'orbits', filter: ['==', ['get', 'kind'], kind], layout: { 'line-join': 'round' }, paint: { 'line-color': '#6fd3ff', 'line-width': 2, ...paint } });
+    layer({ id: `orbits-${kind}`, type: 'line', source: 'orbits', filter: ['==', ['get', 'kind'], kind], layout: { 'line-join': 'round' }, paint: { 'line-color': ['case', ['has', 'station'], '#ffc928', '#6fd3ff'], 'line-width': 2, ...paint } });
   path('past', { 'line-opacity': 0.3 });
   path('ahead', { 'line-opacity': 0.85 });
   path('ring', { 'line-color': '#fff', 'line-dasharray': [3, 2] });
@@ -309,11 +323,11 @@ function addVectorLayers(map: maplibregl.Map): void {
   layer({
     id: 'satellites', type: 'symbol', source: 'satellites',
     layout: text({
-      'icon-image': 'satellite', 'icon-allow-overlap': true, 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 12,
+      'icon-image': 'satellite', 'icon-size': ['case', ['has', 'station'], 1.5, 1], 'symbol-sort-key': ['case', ['has', 'station'], 1, 0], 'icon-allow-overlap': true, 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 12,
       // Two satellites share the place at 0°: their names go to different sides.
       'text-anchor': ['get', 'anchor'], 'text-offset': ['match', ['get', 'anchor'], 'left', ['literal', [1.2, 0]], 'right', ['literal', [-1.2, 0]], ['literal', [0, 0.9]]], 'text-allow-overlap': true
     }),
-    paint: { ...TEXT, 'text-color': '#bfeaff' }
+    paint: { ...TEXT, 'text-color': ['case', ['has', 'station'], '#ffd75e', '#bfeaff'] }
   });
   geojson('measure');
   layer({ id: 'measure-area', type: 'fill', source: 'measure', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#2f8bff', 'fill-opacity': 0.25 } });
@@ -394,6 +408,12 @@ export const WeatherMap: React.FC<Props> = (props) => {
   const [cities, setCities] = useState<City[]>([]);
   const slots = useRef<Record<'ground' | 'night' | 'shade' | 'cover' | 'beyond' | 'weather' | 'rain' | 'modelRain' | 'fires', LayerSlot> | null>(null);
   const points = useRef<LonLat[]>([]);
+  /** The satellite whose details are open. */
+  const [picked, setPicked] = useState<number | null>(null);
+  // The moment on the map when the visitor went to one, otherwise this very moment.
+  const orbitTime = latest ? null : time;
+  const orbitMoment = useRef(orbitTime);
+  orbitMoment.current = orbitTime;
   const redraw = useRef(() => {});
   /** Radar mode: what is still loading, and the moment of the clouds behind the rain. */
   const busy = useRef({ rain: false, clouds: false });
@@ -464,6 +484,20 @@ export const WeatherMap: React.FC<Props> = (props) => {
         undoMeasure: () => {
           points.current.pop();
           redraw.current();
+        },
+        findStation: () => {
+          import('../services/orbits')
+            .then(async (o) => {
+              const station = (await o.loadOrbiters()).find((s) => s.id === o.STATION);
+              const now = station && o.whereIs(station, orbitMoment.current ?? Date.now());
+              if (!now) throw new Error('no record of the space station');
+              setPicked(o.STATION);
+              m.flyTo({ center: now.at, zoom: Math.min(3, Math.max(2, m.getZoom())), speed: 1.8, essential: true });
+            })
+            .catch((err) => {
+              console.warn('[orbits]', err);
+              call.current.onProblem('The satellite positions are not available');
+            });
         }
       });
     });
@@ -754,10 +788,6 @@ export const WeatherMap: React.FC<Props> = (props) => {
   }, [map, storms]);
 
   const orbitsOn = overlays.has('orbits');
-  /** The satellite whose details are open. */
-  const [picked, setPicked] = useState<number | null>(null);
-  // The moment on the map when the visitor went to one, otherwise this very moment.
-  const orbitTime = latest ? null : time;
   useEffect(() => {
     if (!map || !orbitsOn) return;
     let stop = () => {};
@@ -766,7 +796,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
     import('../services/orbits')
       .then(async (o) => {
         const sats = await o.loadOrbiters();
-        if (current) stop = showOrbits(map, o, sats, orbitTime, picked);
+        if (current) stop = showOrbits(map, o, sats, orbitTime, picked, () => call.current.onVideo());
       })
       .catch((err) => {
         console.warn('[orbits]', err);

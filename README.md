@@ -42,7 +42,8 @@ humidity, dew point and wet bulb.
 - **Search** for a place or a tropical storm, in Latin or Arabic script.
 - **Day and night:** the night side darkens, with city lights on the satellite, radar and rain maps.
 - **Satellite orbits:** the nine satellites these maps are made from, live above the place where each
-  one is. Tap one for its job, height and speed. Orbit records from CelesTrak.
+  one is, and the space station (ISS) with NASA's live video. Tap one for its job, height and speed.
+  Orbit records from CelesTrak; the video plays from YouTube, only when asked for.
 - **Measure** a distance or an area.
 - **Settings:** language, time zone, clock, units, animation speed, flat map or globe.
 - **Links:** the address holds the place and map, for example
@@ -114,6 +115,7 @@ radar pictures are sorted into rain, cloud, fog and dust in background workers.
 | `src/services/ecmwf.ts`, `joinedRain.ts` | Rain & Clouds |
 | `src/services/forecast.ts` | Wind, temperature, humidity, pressure |
 | `src/services/orbits.ts` | Satellite positions and paths |
+| `src/components/StationVideo.tsx` | Live video from the space station; the stream addresses are at the top |
 | `src/services/places.ts`, `i18n.ts` | Cities, search, languages |
 | `public/data/` | Coastlines, borders, place names |
 

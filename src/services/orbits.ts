@@ -2,12 +2,12 @@ import { degreesLat, degreesLong, eciToGeodetic, gstime, json2satrec, propagate 
 import type { OMMJsonObject, SatRec } from 'satellite.js';
 import type { LonLat } from './mapFeatures';
 
-/** Where the satellites behind this app's own maps are, from the public orbit records of CelesTrak. */
+/** Where the satellites behind this app's own maps and the space station are, from the public orbit records of CelesTrak. */
 interface Used {
   /** Number in the satellite catalogue. */
   id: number;
   name: string;
-  /** What this app takes from it. */
+  /** What this app takes from it, or what it is. */
   job: string;
   /** Half the width of ground it sees, in km. */
   reach: number;
@@ -16,7 +16,9 @@ interface Used {
 }
 /** From a height of 36,000 km the pictures are usable up to this far from the point below. */
 const DISC = 6870;
+export const STATION = 25544;
 const USED: Used[] = [
+  { id: STATION, name: 'ISS', job: 'Space station with a crew on board', reach: 2250 },
   { id: 54743, name: 'Meteosat-12', job: 'Clouds over Europe and Africa', reach: DISC, side: 'left' },
   { id: 38552, name: 'Meteosat-10', job: 'Cloud heights and rain over Europe and Africa', reach: DISC, side: 'right' },
   { id: 28912, name: 'Meteosat-9', job: 'Clouds and rain over the Middle East and Indian Ocean', reach: DISC },
@@ -37,7 +39,7 @@ export interface Orbiter extends Used {
 }
 
 const URL = 'https://celestrak.org/NORAD/elements/gp.php?FORMAT=json&';
-const STORE = 'openearth-orbits';
+const STORE = 'openearth-orbits-2';
 const HOUR = 3_600_000;
 /** The records hold for days, and CelesTrak asks not to be called often. */
 const FRESH = 12 * HOUR;
@@ -64,7 +66,7 @@ async function records(): Promise<OMMJsonObject[]> {
   const kept = stored();
   if (kept && Date.now() - kept.saved < FRESH) return kept.records;
   try {
-    const all = (await Promise.all([ask('GROUP=weather'), ask('CATNR=39574')])).flat();
+    const all = (await Promise.all([ask('GROUP=weather'), ask('CATNR=39574'), ask(`CATNR=${STATION}`)])).flat();
     const own = all.filter((r) => USED.some((u) => u.id === Number(r.NORAD_CAT_ID)));
     try {
       localStorage.setItem(STORE, JSON.stringify({ saved: Date.now(), records: own }));

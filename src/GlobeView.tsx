@@ -3,6 +3,7 @@ import {
   AboutPanel, Clock, ClockColumn, Legend, MAP_IDS, MapMenu, OVERLAYS, OverlaysPanel, PanelId, PlaceCard, ScaleBar, SearchPanel,
   SettingsPanel, ToolButtons, mapTitle, overlaysFor, positionText
 } from './components/MapUi';
+import { StationVideo } from './components/StationVideo';
 import type { MapApi, Measuring } from './components/WeatherMap';
 import type { Place } from './services/places';
 import { dayMonthText, direction, monthText, setLang, t as tr } from './services/i18n';
@@ -50,6 +51,7 @@ export const GlobeView: React.FC = () => {
   const [scale, setScale] = useState(9784);
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
+  const [video, setVideo] = useState(false);
   const [locating, setLocating] = useState(false);
   const [measure, setMeasure] = useState<{ kind: Measuring; done: boolean; text: string; points: number }>({ kind: null, done: false, text: '', points: 0 });
   const api = useRef<MapApi | null>(null);
@@ -272,6 +274,7 @@ export const GlobeView: React.FC = () => {
       if (e.key === 'Escape') {
         setPanel(null);
         setPlace(null);
+        setVideo(false);
         startMeasure(null);
         return;
       }
@@ -303,6 +306,10 @@ export const GlobeView: React.FC = () => {
     setView(v);
     setScale(metresPerPixel);
   }, []);
+  const openVideo = useCallback(() => {
+    setVideo(true);
+    setPanel(null);
+  }, []);
   const onApi = useCallback((a: MapApi) => {
     api.current = a;
   }, []);
@@ -331,6 +338,7 @@ export const GlobeView: React.FC = () => {
           onLoading={setLoading}
           onProblem={setProblem}
           onPlace={onPlace}
+          onVideo={openVideo}
           onMeasure={onMeasure}
           onMeasureDone={onMeasureDone}
         />
@@ -344,6 +352,7 @@ export const GlobeView: React.FC = () => {
       {/* Right column: tools, with their panel beside them. */}
       <div className="absolute z-20 right-1.5 top-1.5 bottom-8 flex gap-1.5 pointer-events-none">
         <div className={`flex flex-col min-h-0 ${panel === 'overlays' ? 'justify-end' : ''}`}>
+          {video && <StationVideo onClose={() => setVideo(false)} />}
           {panel === 'search' && (
             <SearchPanel
               lang={settings.lang}
@@ -356,7 +365,10 @@ export const GlobeView: React.FC = () => {
           )}
           {panel === 'settings' && <SettingsPanel settings={settings} onChange={changeSettings} />}
           {panel === 'about' && <AboutPanel lang={settings.lang} />}
-          {panel === 'overlays' && <OverlaysPanel map={map} on={overlays} onToggle={toggle} />}
+          {panel === 'overlays' && <OverlaysPanel map={map} on={overlays} onToggle={toggle} onStation={() => {
+            setPanel(null);
+            api.current?.findStation();
+          }} />}
           {!panel && place && <PlaceCard place={place} settings={settings} onClose={() => setPlace(null)} />}
         </div>
         <ToolButtons

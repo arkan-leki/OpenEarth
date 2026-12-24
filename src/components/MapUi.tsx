@@ -205,11 +205,11 @@ const Side: React.FC<{ title: string; className?: string; children: React.ReactN
   </section>
 );
 
-export const OverlaysPanel: React.FC<{ map: MapId; on: ReadonlySet<OverlayId>; onToggle: (id: OverlayId) => void }> = ({ map, on, onToggle }) => (
+export const OverlaysPanel: React.FC<{ map: MapId; on: ReadonlySet<OverlayId>; onToggle: (id: OverlayId) => void; onStation: () => void }> = ({ map, on, onToggle, onStation }) => (
   <Side title="Map Overlays">
     {OVERLAYS.filter((o) => o.on(map)).map((o) => (
+      <React.Fragment key={o.id}>
       <button
-        key={o.id}
         onClick={() => onToggle(o.id)}
         aria-pressed={on.has(o.id)}
         className={`w-full h-9 px-2 flex items-center gap-3 rounded-lg text-[14px] hover:bg-white/10 ${on.has(o.id) ? '' : 'text-white/50'}`}
@@ -218,6 +218,12 @@ export const OverlaysPanel: React.FC<{ map: MapId; on: ReadonlySet<OverlayId>; o
         <span className="flex-1 text-start">{t(o.label)}</span>
         <kbd className="hidden sm:flex w-5 h-5 items-center justify-center rounded border border-white/30 text-[11px] font-sans">{o.key}</kbd>
       </button>
+      {o.id === 'orbits' && on.has('orbits') && (
+        <button onClick={onStation} className="ms-9 mb-1 h-8 px-3 flex items-center gap-2 rounded-full bg-white/15 hover:bg-white/25 text-[13px]">
+          <LocateFixed size={15} /> {t('Find the space station')}
+        </button>
+      )}
+      </React.Fragment>
     ))}
   </Side>
 );
@@ -267,7 +273,7 @@ const ABOUT: Record<Lang, Array<[string, string]>> = {
     ['Radar', 'is rain and snow measured by ground radars, every 10 minutes for two hours. Where no radar reaches, such as Iraq and Iran, EUMETSAT satellites and the forecast model fill in together. Earlier hours come from NASA satellites. Radars that show interference instead of rain are ignored. Click the map to see the rate and the cloud type.'],
     ['Rain & Clouds', "uses the European model (ECMWF), without radar. Past hours are corrected with EUMETSAT clouds and rain and NASA's satellite record; coming hours are the forecast alone."],
     ['Other forecasts', "come from Canada's 15 km world model, ten days ahead."],
-    ['Satellite Orbits', 'shows the nine satellites these maps are made from, above the place where each one is. Six stay near one spot, with the small loop of their last 24 hours; three circle the Earth, with their path ahead as a line. Tap one for its job, height and speed. Switch it on under Map Overlays.'],
+    ['Satellite Orbits', 'shows the nine satellites these maps are made from, and the space station (ISS) in yellow, above the place where each one is. Six stay near one spot, with the small loop of their last 24 hours; the others circle the Earth, with their path ahead as a line. Tap one for its job, height and speed. The ISS also has live video from NASA, played by YouTube. Switch it on under Map Overlays.'],
     ['Kurdistan Border', 'is approximate. It follows the edges of provinces and districts; no official border exists. Switch it on under Map Overlays.']
   ],
   ckb: [
@@ -276,7 +282,7 @@ const ABOUT: Record<Lang, Array<[string, string]>> = {
     ['ڕادار', 'باران و بەفرە کە ڕاداری زەوی پێواویەتی، هەر ١٠ خولەک جارێک بۆ دوو کاتژمێر. لەو شوێنانەی ڕادار نایانگاتێ، وەک عێراق و ئێران، مانگە دەستکردەکانی EUMETSAT و مۆدێلی پێشبینی پێکەوە پڕی دەکەنەوە. کاتژمێرە کۆنترەکان لە مانگە دەستکردەکانی ناساوەن. ئەو ڕادارانەی لەبری باران تێکچوون پیشان دەدەن پشتگوێ دەخرێن. کرتە لە نەخشەکە بکە بۆ بینینی بڕی باران و جۆری هەور.'],
     ['باران و هەور', 'مۆدێلی ئەوروپی (ECMWF) بەکاردەهێنێت، بەبێ ڕادار. کاتژمێرەکانی ڕابردوو بە هەور و بارانی EUMETSAT و تۆماری ناسا ڕاست دەکرێنەوە. کاتژمێرەکانی داهاتوو تەنیا پێشبینین.'],
     ['پێشبینییەکانی تر', 'لە مۆدێلی جیهانیی ١٥ کیلۆمەتریی کەنەداوەن، بۆ دە ڕۆژی داهاتوو.'],
-    ['خولگەی مانگە دەستکردەکان', 'ئەو نۆ مانگە دەستکردە پیشان دەدات کە ئەم نەخشانەیان لێ دروست دەکرێت، لەسەر ئەو شوێنەی هەریەکەیان لێیە. شەشیان لە نزیک یەک شوێن دەمێننەوە و هێڵێکی بچووک ٢٤ کاتژمێری ڕابردوویان پیشان دەدات؛ سێیان بەدەوری زەویدا دەسوڕێنەوە و ڕێگاکەیان بە هێڵ دیارە. کرتە لە یەکێکیان بکە بۆ بینینی کار و بەرزی و خێراییەکەی. لە چینەکانی نەخشە کارای بکە.'],
+    ['خولگەی مانگە دەستکردەکان', 'ئەو نۆ مانگە دەستکردە پیشان دەدات کە ئەم نەخشانەیان لێ دروست دەکرێت، لەگەڵ وێستگەی ئاسمانی (ISS) بە زەرد، لەسەر ئەو شوێنەی هەریەکەیان لێیە. شەشیان لە نزیک یەک شوێن دەمێننەوە و هێڵێکی بچووک ٢٤ کاتژمێری ڕابردوویان پیشان دەدات؛ ئەوانی تر بەدەوری زەویدا دەسوڕێنەوە و ڕێگاکەیان بە هێڵ دیارە. کرتە لە یەکێکیان بکە بۆ بینینی کار و بەرزی و خێراییەکەی. ISS ڤیدیۆی ڕاستەوخۆی ناسای هەیە، لە ڕێگەی یوتیوبەوە. لە چینەکانی نەخشە کارای بکە.'],
     ['سنووری کوردستان', 'نزیکەییە. بە پێی لێواری پارێزگا و قەزاکانە؛ سنوورێکی فەرمی نییە. لە چینەکانی نەخشە دەتوانیت پێی بکەیت.']
   ],
   ar: [
@@ -285,7 +291,7 @@ const ABOUT: Record<Lang, Array<[string, string]>> = {
     ['الرادار', 'مطر وثلج تقيسهما الرادارات الأرضية كل 10 دقائق لمدة ساعتين. حيث لا يصل الرادار، مثل العراق وإيران، تكمل أقمار EUMETSAT ونموذج التوقعات الصورة معًا. الساعات الأقدم من أقمار ناسا. يتم تجاهل الرادارات التي تُظهر تشويشًا بدل المطر. انقر على الخريطة لرؤية شدة المطر ونوع السحب.'],
     ['المطر والغيوم', 'تستخدم النموذج الأوروبي (ECMWF) من دون رادار. تُصحح الساعات الماضية بسحب وأمطار EUMETSAT وسجل ناسا. الساعات القادمة توقعات فقط.'],
     ['التوقعات الأخرى', 'من النموذج العالمي الكندي بدقة 15 كم، لعشرة أيام قادمة.'],
-    ['مدارات الأقمار الصناعية', 'تعرض الأقمار الصناعية التسعة التي صُنعت منها هذه الخرائط، فوق المكان الذي يوجد فيه كل منها. ستة تبقى قرب نقطة واحدة ويظهر مسارها الصغير في آخر 24 ساعة، وثلاثة تدور حول الأرض ويظهر مسارها كخط. انقر على أحدها لمعرفة عمله وارتفاعه وسرعته. فعّلها من طبقات الخريطة.'],
+    ['مدارات الأقمار الصناعية', 'تعرض الأقمار الصناعية التسعة التي صُنعت منها هذه الخرائط، ومحطة الفضاء (ISS) بالأصفر، فوق المكان الذي يوجد فيه كل منها. ستة تبقى قرب نقطة واحدة ويظهر مسارها الصغير في آخر 24 ساعة، والبقية تدور حول الأرض ويظهر مسارها كخط. انقر على أحدها لمعرفة عمله وارتفاعه وسرعته. ولمحطة الفضاء بث مباشر من ناسا عبر يوتيوب. فعّلها من طبقات الخريطة.'],
     ['حدود كردستان', 'تقريبية. تتبع حواف المحافظات والأقضية، ولا توجد حدود رسمية. يمكنك إظهارها من طبقات الخريطة.']
   ]
 };
