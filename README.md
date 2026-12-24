@@ -14,9 +14,9 @@ The globe with rain, lying snow (cyan), fires (red), pressure lines, wind and sa
 
 ![Globe over North America with rain, snow, fires, pressure lines and satellite orbits](docs/screenshots/globe.jpg)
 
-The space station (ISS) over the coast of Argentina, with its live camera looking down at the clouds. The menus are in Kurdish:
+The ISS over the coast of Argentina, with its live camera looking down at the clouds. The menus are in Kurdish:
 
-![The space station on the live satellite map off southern Argentina, with NASA's live video from the station](docs/screenshots/iss.jpg)
+![The ISS on the live satellite map off southern Argentina, with NASA's live video from the ISS](docs/screenshots/iss.jpg)
 
 | Tropical storms | Visibility and fog |
 | --- | --- |
