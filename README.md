@@ -10,6 +10,14 @@ and no server of its own.
 
 ## Screenshots
 
+The globe with rain, lying snow (cyan), fires (red), pressure lines, wind and satellite orbits all switched on:
+
+![Globe over North America with rain, snow, fires, pressure lines and satellite orbits](docs/screenshots/globe.jpg)
+
+| Tropical storms | Visibility and fog |
+| --- | --- |
+| ![Tropical storm Zita near Tahiti with its path, forecast and strength](docs/screenshots/storm.jpg) | ![Visibility at airports around the Caucasus, with forecast fog in purple](docs/screenshots/visibility.jpg) |
+
 | Radar | Rain & Clouds |
 | --- | --- |
 | ![Radar rain over Europe at night](docs/screenshots/radar.jpg) | ![Rain and clouds over Europe and North Africa](docs/screenshots/rain.jpg) |
@@ -47,9 +55,10 @@ humidity, dew point and wet bulb.
   satellite maps. It needs daylight; at night it shows the snow of the last daylight.
 - **Tropical storms:** path, strength, wind field and forecast of every hurricane, typhoon and cyclone,
   also when stepping back a week. Tap one for its details.
-- **Visibility and fog:** for drivers and boats: how far one can see at airports, measured now, and where the
-  forecast has fog, also at sea. A tap tells it for one place.
-- **Airports:** 6,900 of them, with their live weather report.
+- **Visibility and fog:** for drivers and boats. Airports show how far one can see there, measured in about the
+  last hour, from green (good) to red (under 1 km) and purple (under 200 m). Purple areas are forecast fog, also at
+  sea and for coming hours. A tap tells it for one place.
+- **Airports:** about 6,900 of them. Tap one for its weather report and forecast. A grey one has sent no recent report.
 - **Saved places and alerts:** star a city to see what is coming there. Alerts for rain, thunderstorms,
   strong wind, heavy snow and passing cyclones come while the page is open; there is no server to wake a
   closed one. Places stay in the browser.
@@ -131,6 +140,8 @@ radar pictures are sorted into rain, cloud, fog and dust in background workers.
 | `src/services/storms.ts` | Tropical storms: tracks, strength, forecasts (GDACS) |
 | `src/services/alerts.ts`, `public/sw.js` | Saved places, their warnings and notifications |
 | `src/services/sight.ts`, `airports.ts` | How far one can see; airports and their reports |
+| `src/services/conditions.ts` | What it is like at a tapped place |
+| `src/services/airQuality.ts` | Air quality and possible dust |
 | `src/services/snow.ts` | Snow lying on the ground, told apart from cloud |
 | `src/services/space.ts` | The glow of the air around the globe, and the Moon |
 | `src/components/StationVideo.tsx` | Live video from the space station; the stream addresses are at the top |
@@ -147,6 +158,8 @@ radar pictures are sorted into rain, cloud, fog and dust in background workers.
   it marked about two of three heavy dust days, but most marked days had no reported dust.
 - Satellites see little of the fog and dust near the ground. An airport within 30 km decides, for
   the last hour or so; elsewhere the map says "Fog possible" and still misses about a third.
+- The purple fog areas are a forecast. In a test on one evening they missed more than half of the airports with
+  fog, so no purple does not mean no fog.
 - When one of the public services is down, the maps that use it stop updating.
 - Do not use it for decisions about safety. Follow your national weather service.
 
