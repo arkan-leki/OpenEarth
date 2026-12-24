@@ -2,20 +2,20 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Check, ChevronDown, ChevronUp, CloudRain, Crosshair, Droplets, Flame, Snowflake, Gauge, Grid3x3, Info, Layers, LocateFixed, LucideIcon,
   MapPin, MapPinned, Menu, Minus, Moon, Orbit, Pause, Play, Plus, Radar, Ruler, Satellite, Search, Settings as Gear, SkipForward, Spline, SquareDashed,
-  Cloudy, Tag, Thermometer, Tornado, Wind, X
+  Cloudy, Star, Tag, Thermometer, Tornado, Wind, X
 } from 'lucide-react';
 import { AirQuality, airStep, loadAirQuality } from '../services/airQuality';
 import { FIELDS, gradientOf } from '../services/forecast';
-import { Storm, activeStorms } from '../services/mapFeatures';
 import { MapId, OverlayId, Settings, View, convert, isForecast, unitOf } from '../services/maps';
 import { KINDS } from '../services/radarClassify';
 import { RAIN_GRADIENT, RAIN_TICKS, SNOW_GRADIENT } from '../services/rainTiles';
 import { Lang, LANGS, direction, t, weekdayText } from '../services/i18n';
 import { Place, cityName, searchCities } from '../services/places';
+import { Storm, loadStorms, stormAt, strengthOf } from '../services/storms';
 import type { Measuring } from './WeatherMap';
 
 /** Dark see-through surface shared by every control; solid when the visitor prefers that. */
-const PANEL = 'oe-panel rounded-xl text-white shadow-lg shadow-black/20';
+export const PANEL = 'oe-panel rounded-xl text-white shadow-lg shadow-black/20';
 
 // ---- Left: which map ---------------------------------------------------------------------------
 type Entry = { label: string; icon: LucideIcon; options: Array<{ id: MapId; label: string }> };
@@ -111,7 +111,7 @@ export const MapMenu: React.FC<{ map: MapId; onMap: (map: MapId) => void }> = ({
 };
 
 // ---- Right: tools ------------------------------------------------------------------------------
-export type PanelId = 'search' | 'settings' | 'about' | 'overlays' | null;
+export type PanelId = 'search' | 'settings' | 'about' | 'overlays' | 'saved' | null;
 const Round: React.FC<{ title: string; onClick: () => void; active?: boolean; children: React.ReactNode }> = ({ title, onClick, active, children }) => (
   <button
     title={t(title)}
@@ -130,12 +130,14 @@ const Pill: React.FC<{ children: React.ReactNode; className?: string }> = ({ chi
 export const ToolButtons: React.FC<{
   panel: PanelId;
   onPanel: (panel: PanelId) => void;
+  /** Something is coming at a saved place. */
+  news: boolean;
   measuring: Measuring;
   onMeasure: (kind: Measuring) => void;
   locating: boolean;
   onLocate: () => void;
   onZoom: (by: number) => void;
-}> = ({ panel, onPanel, measuring, onMeasure, locating, onLocate, onZoom }) => {
+}> = ({ panel, onPanel, news, measuring, onMeasure, locating, onLocate, onZoom }) => {
   const toggle = (id: PanelId) => onPanel(panel === id ? null : id);
   const icon = (id: PanelId, Icon: LucideIcon) => (panel === id ? <X size={20} /> : <Icon size={20} />);
   return (
@@ -143,6 +145,12 @@ export const ToolButtons: React.FC<{
       <div className="flex flex-col gap-1.5">
         <Pill><Round title="Search" active={panel === 'search'} onClick={() => toggle('search')}>{icon('search', Search)}</Round></Pill>
         <Pill><Round title="Settings" active={panel === 'settings'} onClick={() => toggle('settings')}>{icon('settings', Gear)}</Round></Pill>
+        <Pill>
+          <span className="relative">
+            <Round title="Saved places" active={panel === 'saved'} onClick={() => toggle('saved')}>{icon('saved', Star)}</Round>
+            {news && panel !== 'saved' && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-300 pointer-events-none" />}
+          </span>
+        </Pill>
         <Pill className="oe-tall"><Round title="About" active={panel === 'about'} onClick={() => toggle('about')}>{icon('about', Info)}</Round></Pill>
         <Pill className="oe-tall">
           <Round title="Measure distance" active={measuring === 'distance'} onClick={() => onMeasure(measuring === 'distance' ? null : 'distance')}><Ruler size={19} /></Round>
@@ -199,14 +207,14 @@ export function overlaysFor(map: MapId): OverlayId[] {
   return isForecast(map) ? [...base, 'values'] : base;
 }
 
-const Side: React.FC<{ title: string; className?: string; children: React.ReactNode }> = ({ title, className = '', children }) => (
+export const Side: React.FC<{ title: string; className?: string; children: React.ReactNode }> = ({ title, className = '', children }) => (
   <section dir={direction()} aria-label={t(title)} className={`${PANEL} pointer-events-auto w-[270px] max-w-[calc(100vw-70px)] max-h-full flex flex-col ${className}`}>
     <h2 className="px-4 pt-3 pb-2 text-[16px] font-semibold shrink-0">{t(title)}</h2>
     <div className="overflow-y-auto oe-scroll px-2 pb-2 min-h-0">{children}</div>
   </section>
 );
 
-export const OverlaysPanel: React.FC<{ map: MapId; on: ReadonlySet<OverlayId>; onToggle: (id: OverlayId) => void; onStation: () => void }> = ({ map, on, onToggle, onStation }) => (
+export const OverlaysPanel: React.FC<{ map: MapId; on: ReadonlySet<OverlayId>; onToggle: (id: OverlayId) => void; onStation: () => void; storms: Storm[] | null; onStorm: (storm: Storm) => void }> = ({ map, on, onToggle, onStation, storms, onStorm }) => (
   <Side title="Map Overlays">
     {OVERLAYS.filter((o) => o.on(map)).map((o) => (
       <React.Fragment key={o.id}>
@@ -219,6 +227,16 @@ export const OverlaysPanel: React.FC<{ map: MapId; on: ReadonlySet<OverlayId>; o
         <span className="flex-1 text-start">{t(o.label)}</span>
         <kbd className="hidden sm:flex w-5 h-5 items-center justify-center rounded border border-white/30 text-[11px] font-sans">{o.key}</kbd>
       </button>
+      {o.id === 'storms' && on.has('storms') && storms && (
+        <div className="ms-9 mb-1 flex flex-wrap gap-1">
+          {storms.filter((s) => s.active).map((s) => (
+            <button key={s.id} onClick={() => onStorm(s)} className="h-8 px-3 flex items-center gap-2 rounded-full bg-white/15 hover:bg-white/25 text-[13px]">
+              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: strengthOf(stormAt(s, Date.now())?.wind ?? 0).colour }} /> {s.name}
+            </button>
+          ))}
+          {!storms.some((s) => s.active) && <span className="text-[12px] text-white/60">{t('No tropical storm anywhere now')}</span>}
+        </div>
+      )}
       {o.id === 'orbits' && on.has('orbits') && (
         <button onClick={onStation} className="ms-9 mb-1 h-8 px-3 flex items-center gap-2 rounded-full bg-white/15 hover:bg-white/25 text-[13px]">
           <LocateFixed size={15} /> {t('Find the space station')}
@@ -276,6 +294,8 @@ const ABOUT: Record<Lang, Array<[string, string]>> = {
     ['Other forecasts', "come from Canada's 15 km world model, ten days ahead."],
     ['Satellite Orbits', 'shows the nine satellites these maps are made from, and the space station (ISS) in yellow, above the place where each one is. Six stay near one spot, with the small loop of their last 24 hours; the others circle the Earth, with their path ahead as a line. Tap one for its job, height and speed. The ISS also has live video from NASA, played by YouTube. Switch it on under Map Overlays.'],
     ['Snow on the Ground', "colours lying snow bright cyan on the satellite maps, so that what stays white is cloud. It needs daylight: at night it shows the snow of the last daylight. Europe, Africa and the Middle East are seen every 10 minutes, India and Central Asia every 15, and the rest of the world every 3 hours, where some ice cloud can still pass for snow. HD uses NASA's snow map of the same day. Snow under cloud cannot be seen. Switch it on under Map Overlays."],
+    ['Tropical Systems', 'shows hurricanes, typhoons and cyclones with their path: solid where they have been, dashed where they are forecast. The pale area is where the centre may go. The coloured rings are winds above 63, 93 and 119 km/h. Tap one for its strength and forecast. The data are the advisories of the US National Hurricane Center and the Joint Typhoon Warning Center, passed on by GDACS every 6 to 12 hours; between them the position is estimated. Follow your own authorities for warnings.'],
+    ['Saved Places', 'are kept in this browser only. With alerts on, you hear of rain up to 6 hours ahead, and of heavy rain or snow, thunderstorms, strong wind and passing cyclones, while OpenEarth is open.'],
     ['Kurdistan Border', 'is approximate. It follows the edges of provinces and districts; no official border exists. Switch it on under Map Overlays.']
   ],
   ckb: [
@@ -286,6 +306,8 @@ const ABOUT: Record<Lang, Array<[string, string]>> = {
     ['پێشبینییەکانی تر', 'لە مۆدێلی جیهانیی ١٥ کیلۆمەتریی کەنەداوەن، بۆ دە ڕۆژی داهاتوو.'],
     ['خولگەی مانگە دەستکردەکان', 'ئەو نۆ مانگە دەستکردە پیشان دەدات کە ئەم نەخشانەیان لێ دروست دەکرێت، لەگەڵ وێستگەی ئاسمانی (ISS) بە زەرد، لەسەر ئەو شوێنەی هەریەکەیان لێیە. شەشیان لە نزیک یەک شوێن دەمێننەوە و هێڵێکی بچووک ٢٤ کاتژمێری ڕابردوویان پیشان دەدات؛ ئەوانی تر بەدەوری زەویدا دەسوڕێنەوە و ڕێگاکەیان بە هێڵ دیارە. کرتە لە یەکێکیان بکە بۆ بینینی کار و بەرزی و خێراییەکەی. ISS ڤیدیۆی ڕاستەوخۆی ناسای هەیە، لە ڕێگەی یوتیوبەوە. لە چینەکانی نەخشە کارای بکە.'],
     ['بەفری سەر زەوی', 'لەسەر نەخشەکانی مانگی دەستکرد بەفری سەر زەوی بە شینی مەیلەو سەوز (فیرۆزەیی) ڕەنگ دەکات، بۆیە ئەوەی بە سپی دەمێنێتەوە هەورە. پێویستی بە ڕووناکی ڕۆژە: بە شەو بەفری دوایین ڕووناکی ڕۆژ پیشان دەدات. ئەوروپا و ئەفریقا و ڕۆژهەڵاتی ناوەڕاست هەر ١٠ خولەک، هیندستان و ئاسیای ناوەڕاست هەر ١٥ خولەک، و شوێنەکانی تر هەر ٣ کاتژمێر دەبینرێن، لەوێ هەندێک هەوری سەهۆڵین لەوانەیە وەک بەفر دەربکەوێت. بەفری ژێر هەور نابینرێت. لە چینەکانی نەخشە دەتوانیت پێی بکەیت.'],
+    ['گەردەلوولەکان', 'ڕێگای گەردەلوولەکان پیشان دەدات: هێڵی پڕ بۆ ئەو شوێنانەی پێیدا ڕۆیشتوون، هێڵی پچڕپچڕ بۆ پێشبینی. ناوچە کاڵەکە ئەو شوێنەیە کە ناوەندەکەی دەکرێت بۆی بچێت. بازنە ڕەنگاوڕەنگەکان بای زیاتر لە ٦٣ و ٩٣ و ١١٩ کم/کاتژمێرن. کرتە لە یەکێکیان بکە بۆ بینینی هێز و پێشبینییەکەی. داتاکان لە NHC و JTWCی ئەمریکاوەن، لە ڕێگەی GDACS، هەر ٦ بۆ ١٢ کاتژمێر. بۆ ئاگاداری فەرمی گوێ لە دەسەڵاتی ناوچەکەت بگرە.'],
+    ['شوێنە پاشەکەوتکراوەکان', 'تەنیا لەم وێبگەڕەدا هەڵدەگیرێن. ئەگەر ئاگادارکردنەوە کارا بێت، تا ٦ کاتژمێر پێشتر لە باران، و لە بارانی بەهێز و بەفری زۆر و هەورەتریشقە و بای بەهێز و گەردەلوول ئاگادار دەکرێیتەوە، تا OpenEarth کراوە بێت.'],
     ['سنووری کوردستان', 'نزیکەییە. بە پێی لێواری پارێزگا و قەزاکانە؛ سنوورێکی فەرمی نییە. لە چینەکانی نەخشە دەتوانیت پێی بکەیت.']
   ],
   ar: [
@@ -296,6 +318,8 @@ const ABOUT: Record<Lang, Array<[string, string]>> = {
     ['التوقعات الأخرى', 'من النموذج العالمي الكندي بدقة 15 كم، لعشرة أيام قادمة.'],
     ['مدارات الأقمار الصناعية', 'تعرض الأقمار الصناعية التسعة التي صُنعت منها هذه الخرائط، ومحطة الفضاء (ISS) بالأصفر، فوق المكان الذي يوجد فيه كل منها. ستة تبقى قرب نقطة واحدة ويظهر مسارها الصغير في آخر 24 ساعة، والبقية تدور حول الأرض ويظهر مسارها كخط. انقر على أحدها لمعرفة عمله وارتفاعه وسرعته. ولمحطة الفضاء بث مباشر من ناسا عبر يوتيوب. فعّلها من طبقات الخريطة.'],
     ['الثلج على الأرض', 'يلوّن الثلج المتراكم بالفيروزي على خرائط الأقمار الصناعية، فما يبقى أبيض هو سحاب. يحتاج إلى ضوء النهار: في الليل يعرض ثلج آخر ضوء نهار. تُرصد أوروبا وأفريقيا والشرق الأوسط كل 10 دقائق، والهند وآسيا الوسطى كل 15 دقيقة، وبقية العالم كل 3 ساعات، وهناك قد يبدو بعض السحاب الجليدي كالثلج. لا يمكن رؤية الثلج تحت السحاب. فعّله من طبقات الخريطة.'],
+    ['الأعاصير المدارية', 'تعرض مسار الأعاصير: خط متصل لما مرّت به، ومتقطع للمتوقع. المنطقة الباهتة هي حيث قد يتجه المركز. والحلقات الملونة رياح تزيد على 63 و93 و119 كم/س. انقر على أحدها لمعرفة قوته وتوقعاته. البيانات من نشرات NHC وJTWC الأمريكيتين عبر GDACS كل 6 إلى 12 ساعة. اتبع تحذيرات السلطات في بلدك.'],
+    ['الأماكن المحفوظة', 'تُحفظ في هذا المتصفح فقط. عند تفعيل التنبيهات تصلك أخبار المطر قبل 6 ساعات، والأمطار والثلوج الغزيرة والعواصف الرعدية والرياح القوية والأعاصير القريبة، ما دام OpenEarth مفتوحًا.'],
     ['حدود كردستان', 'تقريبية. تتبع حواف المحافظات والأقضية، ولا توجد حدود رسمية. يمكنك إظهارها من طبقات الخريطة.']
   ]
 };
@@ -311,7 +335,7 @@ export const AboutPanel: React.FC<{ lang: Lang }> = ({ lang }) => (
 // ---- Search ------------------------------------------------------------------------------------
 interface Hit extends Place {
   detail: string;
-  storm?: boolean;
+  storm?: Storm;
 }
 export const SearchPanel: React.FC<{ lang: Lang; onPick: (hit: Hit) => void }> = ({ lang, onPick }) => {
   const [text, setText] = useState('');
@@ -333,11 +357,14 @@ export const SearchPanel: React.FC<{ lang: Lang; onPick: (hit: Hit) => void }> =
         const [own, places, storms] = await Promise.all([
           searchCities(query).catch(() => []),
           fetch(`https://geocoding-api.open-meteo.com/v1/search?count=7&language=${lang === 'ar' ? 'ar' : 'en'}&name=${encodeURIComponent(query)}`, { signal: abort.signal }).then((r) => r.json()),
-          activeStorms().catch((): Storm[] => [])
+          loadStorms().catch((): Storm[] => [])
         ]);
         type Found = { name: string; admin1?: string; country?: string; longitude: number; latitude: number };
         const found: Hit[] = [
-          ...storms.filter((s) => s.name.toLowerCase().includes(query.toLowerCase())).map((s) => ({ ...s, storm: true })),
+          ...storms.filter((s) => s.name.toLowerCase().includes(query.toLowerCase())).flatMap((s) => {
+            const at = s.active && stormAt(s, Date.now());
+            return at ? [{ name: s.name, detail: t(strengthOf(at.wind).label), lon: at.lon, lat: at.lat, storm: s }] : [];
+          }),
           ...own.map((c) => ({ name: cityName(c, lang), detail: lang === 'en' ? '' : c.name, lon: c.lon, lat: c.lat })),
           ...((places.results ?? []) as Found[]).filter((p) => !own.some((c) => Math.abs(c.lon - p.longitude) + Math.abs(c.lat - p.latitude) < 0.1)).map((p) => ({ name: p.name, detail: [p.admin1, p.country].filter(Boolean).join(', '), lon: p.longitude, lat: p.latitude }))
         ];
@@ -516,11 +543,11 @@ interface PlaceWeather {
   current: { temperature_2m: number; relative_humidity_2m: number; wind_speed_10m: number; weather_code: number };
   daily: { time: string[]; weather_code: number[]; temperature_2m_max: number[]; temperature_2m_min: number[]; precipitation_sum: number[] };
 }
-const sky = (code: number): string =>
+export const sky = (code: number): string =>
   code === 0 ? 'Clear' : code <= 2 ? 'Partly cloudy' : code === 3 ? 'Cloudy' : code <= 48 ? 'Fog' : code <= 57 ? 'Drizzle' : code <= 67 ? 'Rain'
     : code <= 77 ? 'Snow' : code <= 82 ? 'Showers' : code <= 86 ? 'Snow showers' : 'Thunderstorm';
 
-export const PlaceCard: React.FC<{ place: Place; settings: Settings; onClose: () => void }> = ({ place, settings: s, onClose }) => {
+export const PlaceCard: React.FC<{ place: Place; settings: Settings; saved: boolean; onSave: () => void; onClose: () => void }> = ({ place, settings: s, saved, onSave, onClose }) => {
   const [data, setData] = useState<PlaceWeather | null>(null);
   const [air, setAir] = useState<AirQuality | null>(null);
   const [failed, setFailed] = useState(false);
@@ -547,7 +574,10 @@ export const PlaceCard: React.FC<{ place: Place; settings: Settings; onClose: ()
   return (
     <section dir={direction()} aria-label={place.name} className={`${PANEL} pointer-events-auto w-[270px] max-w-[calc(100vw-70px)] p-4`}>
       <div className="flex items-start justify-between">
-        <h2 className="text-[17px] font-semibold leading-tight">{place.name}</h2>
+        <h2 className="flex-1 text-[17px] font-semibold leading-tight">{place.name}</h2>
+        <button onClick={onSave} aria-pressed={saved} aria-label={t(saved ? 'Remove from saved places' : 'Save this place')} title={t(saved ? 'Remove from saved places' : 'Save this place')} className="-mt-1.5 w-9 h-9 flex items-center justify-center">
+          <Star size={18} className={saved ? 'text-amber-300' : ''} fill={saved ? 'currentColor' : 'none'} />
+        </button>
         <button onClick={onClose} aria-label={t('Close')} className="-mt-1.5 -me-2 w-9 h-9 flex items-center justify-center"><X size={18} /></button>
       </div>
       {!data && <p className="mt-1 text-[13px] text-white/65">{t(failed ? 'The forecast is not answering. Try again soon.' : 'Loading…')}</p>}

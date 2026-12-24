@@ -65,6 +65,6 @@
   border-bottom-color: #1b222b;
 }
 /* Short windows: the least used buttons step aside so that none overlap. */
-@media (max-height: 460px) {
+@media (max-height: 505px) {
   .oe-tall { display: none; }
 }

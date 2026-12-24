@@ -8,14 +8,15 @@ import { forecastTiles, loadField, loadWorld, measuredRain, modelRain, registerF
 import { FIELDS, Field, FieldId, boxFor, boxServes, colourOf } from '../services/forecast';
 import { isobars } from '../services/isobars';
 import { LayerSlot } from '../services/layerSlot';
-import { LonLat, activeStorms, areaKm2, collection, coordinateGrid, feature, greatCircle, nightBoundary, pathKm } from '../services/mapFeatures';
+import { LonLat, areaKm2, collection, coordinateGrid, feature, greatCircle, nightBoundary, pathKm } from '../services/mapFeatures';
 import { MapId, OverlayId, Settings, View, isForecast, unitOf, valueText } from '../services/maps';
 import { Answer, Condition, conditionAt } from '../services/conditions';
 import { KINDS, darkness } from '../services/radarClassify';
 import { RADAR_BOUNDS, RADAR_MAX_ZOOM, RadarLayer, isSharp, prepareCover, prepareLive, radarTileUrl, registerRadarTiles } from '../services/radarTiles';
 import { rainReady, rainSourceAt, RainSource } from '../services/rainTiles';
 import { City, Place, cityName, dataUrl, loadCities } from '../services/places';
-import { Lang, direction, isRtl, t as tr } from '../services/i18n';
+import { Lang, direction, isRtl, t as tr, weekdayText } from '../services/i18n';
+import { STORM_COLOURS, Storm, StormPoint, stormShapes } from '../services/storms';
 import type { Orbiter } from '../services/orbits';
 import { scaleAt, startSpace } from '../services/space';
 import { startWind } from '../services/windParticles';
@@ -54,6 +55,8 @@ interface Props {
   onLoading: (loading: boolean) => void;
   onProblem: (text: string | null) => void;
   onPlace: (place: Place) => void;
+  stormList: Storm[];
+  onStorm: (id: string) => void;
   /** Someone wants to see the live video from the space station. */
   onVideo: () => void;
   onMeasure: (text: string, points: number) => void;
@@ -111,6 +114,28 @@ function drawSatellite(): ImageData {
     ctx.fillRect(x, y, w, h);
   }
   return ctx.getImageData(0, 0, 52, 52);
+}
+
+/** The usual sign of a tropical storm, turning the way it does on its half of the Earth. */
+function drawStorm(colour: string, south: boolean): ImageData {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d') as CanvasRenderingContext2D;
+  ctx.translate(32, 32);
+  if (south) ctx.scale(-1, 1);
+  ctx.lineCap = 'round';
+  for (const [stroke, width] of [['rgba(10,14,20,.9)', 11], [colour, 6]] as const) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.arc(0, 0, 11, 0, 2 * Math.PI);
+    for (const side of [1, -1]) {
+      ctx.moveTo(side * 11, 0);
+      ctx.bezierCurveTo(side * 15, side * -12, side * 8, side * -24, side * -9, side * -25);
+    }
+    ctx.stroke();
+  }
+  return ctx.getImageData(0, 0, 64, 64);
 }
 
 /** A small rounded tag with a value on its own colour, and an arrow for wind. */
@@ -310,9 +335,30 @@ function addVectorLayers(map: maplibregl.Map): void {
     layout: text({ 'text-field': ['format', ['get', 'kind'], { 'font-scale': 1.7 }, '\n', {}, ['get', 'hpa'], {}], 'text-font': ['Noto Sans Bold'], 'text-size': 11, 'text-allow-overlap': true }),
     paint: { ...TEXT, 'text-halo-color': ['match', ['get', 'kind'], 'H', '#a02430', '#24549c'] }
   });
+  geojson('storm-lines');
+  const kind = (...of: string[]) => ['in', ['get', 'kind'], ['literal', of]];
+  layer({ id: 'storm-cone', type: 'fill', source: 'storm-lines', filter: kind('cone'), paint: { 'fill-color': '#fff', 'fill-opacity': 0.16 } });
+  layer({ id: 'storm-cone-edge', type: 'line', source: 'storm-lines', filter: kind('cone'), paint: { 'line-color': '#fff', 'line-width': 1, 'line-opacity': 0.6 } });
+  const FIELD = ['match', ['get', 'wind'], 63, '#ffe066', 93, '#ff9a3c', '#ff4f5e'];
+  layer({ id: 'storm-fields', type: 'fill', source: 'storm-lines', filter: kind('field'), paint: { 'fill-color': FIELD, 'fill-opacity': 0.16 } });
+  layer({ id: 'storm-field-edges', type: 'line', source: 'storm-lines', filter: kind('field'), paint: { 'line-color': FIELD, 'line-width': 1.3, 'line-opacity': 0.9 } });
+  layer({ id: 'storm-under', type: 'line', source: 'storm-lines', filter: kind('past', 'ahead'), paint: { 'line-color': '#0a141e', 'line-width': 5, 'line-opacity': 0.45 } });
+  layer({ id: 'storm-past', type: 'line', source: 'storm-lines', filter: kind('past'), layout: { 'line-cap': 'round' }, paint: { 'line-color': ['get', 'colour'], 'line-width': 2.5 } });
+  layer({ id: 'storm-ahead', type: 'line', source: 'storm-lines', filter: kind('ahead'), paint: { 'line-color': ['get', 'colour'], 'line-width': 2.5, 'line-dasharray': [2, 1.5] } });
+  layer({ id: 'storm-points', type: 'circle', source: 'storm-lines', filter: kind('point'), minzoom: 2.5, paint: { 'circle-radius': 4, 'circle-color': ['get', 'colour'], 'circle-stroke-color': '#0a141e', 'circle-stroke-width': 1.2 } });
+  layer({ id: 'storm-times', type: 'symbol', source: 'storm-lines', filter: kind('point'), minzoom: 3.5, layout: text({ 'text-field': ['get', 'label'], 'text-size': 11, 'text-anchor': 'right', 'text-offset': [-0.8, 0] }), paint: TEXT });
+  STORM_COLOURS.forEach((colour, step) => {
+    for (const side of ['n', 's'] as const) map.addImage(`storm-${step}-${side}`, drawStorm(colour, side === 's'), { pixelRatio: 2 });
+  });
   geojson('storms');
-  layer({ id: 'storm-marks', type: 'circle', source: 'storms', paint: { 'circle-radius': 9, 'circle-color': '#e23b4e', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
-  layer({ id: 'storms', type: 'symbol', source: 'storms', layout: text({ 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-anchor': 'left', 'text-offset': [1.1, 0], 'text-allow-overlap': true }), paint: TEXT });
+  layer({
+    id: 'storms', type: 'symbol', source: 'storms',
+    layout: text({
+      'icon-image': ['get', 'icon'], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'],
+      'text-anchor': 'left', 'text-offset': [1.5, 0], 'text-allow-overlap': true
+    }),
+    paint: TEXT
+  });
   geojson('orbits');
   // A dark edge, so that the lines show on every map.
   layer({ id: 'orbits-under', type: 'line', source: 'orbits', filter: ['==', ['get', 'kind'], 'ahead'], layout: { 'line-join': 'round' }, paint: { 'line-color': '#0a141e', 'line-width': 4.2, 'line-opacity': 0.5 } });
@@ -400,7 +446,7 @@ function useField(map: maplibregl.Map | null, id: FieldId | null, time: number |
 }
 
 export const WeatherMap: React.FC<Props> = (props) => {
-  const { start, map: mode, time, latest, day, overlays, settings, measuring, upcoming } = props;
+  const { start, map: mode, time, latest, day, overlays, settings, measuring, upcoming, stormList } = props;
   const box = useRef<HTMLDivElement>(null);
   const windCanvas = useRef<HTMLCanvasElement>(null);
   const spaceCanvas = useRef<HTMLCanvasElement>(null);
@@ -793,20 +839,18 @@ export const WeatherMap: React.FC<Props> = (props) => {
   }, [map, boundary]);
 
   const storms = overlays.has('storms');
+  const stormTime = mode === 'hd' ? Date.parse(`${day}T12:00:00Z`) : (time ?? Date.now());
   useEffect(() => {
     if (!map) return;
-    if (!storms) {
-      setData(map, 'storms', collection([]));
-      return;
-    }
-    let current = true;
-    activeStorms()
-      .then((list) => current && setData(map, 'storms', collection(list.map((s) => feature('Point', [s.lon, s.lat], { name: s.name, detail: s.detail })))))
-      .catch((err) => console.warn('[map] storms unavailable:', err));
-    return () => {
-      current = false;
+    const zone = settings.utc ? 'UTC' : undefined;
+    const label = (p: StormPoint) => {
+      const at = new Date(p.time);
+      return `${weekdayText(at, zone)} ${at.toLocaleTimeString('en-GB', { hour: settings.hour12 ? 'numeric' : '2-digit', minute: settings.hour12 ? undefined : '2-digit', hour12: settings.hour12, timeZone: zone })}`;
     };
-  }, [map, storms]);
+    const { lines, marks } = stormShapes(storms ? stormList : [], stormTime, label);
+    setData(map, 'storm-lines', lines);
+    setData(map, 'storms', marks);
+  }, [map, storms, stormList, stormTime, settings.utc, settings.hour12, settings.lang]);
 
   const orbitsOn = overlays.has('orbits');
   useEffect(() => {
@@ -845,7 +889,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
     const onClick = async (e: maplibregl.MapMouseEvent) => {
       const asked = ++clicks;
       const { mode: m, time: t, field: f, settings: s } = clickState.current;
-      const [hit] = map.queryRenderedFeatures(e.point, { layers: ['satellites', 'storm-marks', 'storms', 'values', 'cities'] });
+      const [hit] = map.queryRenderedFeatures(e.point, { layers: ['satellites', 'storms', 'storm-points', 'values', 'cities'] });
       const { lng, lat } = e.lngLat.wrap();
       popup.remove();
       if (hit?.source === 'satellites') {
@@ -855,9 +899,8 @@ export const WeatherMap: React.FC<Props> = (props) => {
         return;
       }
       setPicked(null);
-      if (hit?.source === 'storms') {
-        label.textContent = `${hit.properties.name}: ${hit.properties.detail}`;
-        popup.setLngLat(e.lngLat).addTo(map);
+      if (hit?.source === 'storms' || hit?.source === 'storm-lines') {
+        call.current.onStorm(String(hit.properties.id));
         return;
       }
       let at: LonLat = [lng, lat];
@@ -883,7 +926,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
       }
     };
     const pointer = (e: maplibregl.MapMouseEvent) => {
-      const over = map.queryRenderedFeatures(e.point, { layers: ['satellites', 'storm-marks', 'values', 'cities'] }).length > 0;
+      const over = map.queryRenderedFeatures(e.point, { layers: ['satellites', 'storms', 'storm-points', 'values', 'cities'] }).length > 0;
       map.getCanvas().style.cursor = over ? 'pointer' : '';
     };
     map.on('click', onClick);

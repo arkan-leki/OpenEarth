@@ -45,6 +45,11 @@ humidity, dew point and wet bulb.
   the Moon in its real direction and phase. It is drawn smaller and much nearer than it is, to fit on the screen.
 - **Snow or cloud:** both are white from above. The snow overlay colours lying snow cyan on the
   satellite maps. It needs daylight; at night it shows the snow of the last daylight.
+- **Tropical storms:** path, strength, wind field and forecast of every hurricane, typhoon and cyclone,
+  also when stepping back a week. Tap one for its details.
+- **Saved places and alerts:** star a city to see what is coming there. Alerts for rain, thunderstorms,
+  strong wind, heavy snow and passing cyclones come while the page is open; there is no server to wake a
+  closed one. Places stay in the browser.
 - **Satellite orbits:** the nine satellites these maps are made from, live above the place where each
   one is, and the space station (ISS) with NASA's live video. Tap one for its job, height and speed.
   Orbit records from CelesTrak; the video plays from YouTube, only when asked for.
@@ -119,6 +124,8 @@ radar pictures are sorted into rain, cloud, fog and dust in background workers.
 | `src/services/ecmwf.ts`, `joinedRain.ts` | Rain & Clouds |
 | `src/services/forecast.ts` | Wind, temperature, humidity, pressure |
 | `src/services/orbits.ts` | Satellite positions and paths |
+| `src/services/storms.ts` | Tropical storms: tracks, strength, forecasts (GDACS) |
+| `src/services/alerts.ts`, `public/sw.js` | Saved places, their warnings and notifications |
 | `src/services/snow.ts` | Snow lying on the ground, told apart from cloud |
 | `src/services/space.ts` | The glow of the air around the globe, and the Moon |
 | `src/components/StationVideo.tsx` | Live video from the space station; the stream addresses are at the top |

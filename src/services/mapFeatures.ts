@@ -1,6 +1,6 @@
 import { sunSine } from './radarClassify';
 
-/** Small vector overlays: night boundary, coordinate grid, storms, and distances on the ground. */
+/** Small vector overlays: night boundary, coordinate grid, and distances on the ground. */
 type Collection = { type: 'FeatureCollection'; features: unknown[] };
 export const collection = (features: unknown[]): Collection => ({ type: 'FeatureCollection', features });
 export const feature = (type: string, coordinates: unknown, properties: Record<string, unknown> = {}) => ({
@@ -34,31 +34,6 @@ export function coordinateGrid(): Collection {
     out.push(feature('LineString', line, { name: name(lat, 'N', 'S') }));
   }
   return collection(out);
-}
-
-export interface Storm {
-  name: string;
-  lon: number;
-  lat: number;
-  detail: string;
-}
-let storms: Promise<Storm[]> | null = null;
-/** Tropical cyclones active now, from the UN/EU disaster alert system. */
-export function activeStorms(): Promise<Storm[]> {
-  storms ??= fetch('https://www.gdacs.org/gdacsapi/api/events/geteventlist/EVENTS4APP')
-    .then((res) => res.json())
-    .then((data: { features: Array<{ properties: Record<string, never>; geometry: { coordinates: [number, number] } }> }) =>
-      data.features
-        .filter((f) => f.properties.eventtype === 'TC' && String(f.properties.iscurrent) === 'true')
-        .map((f) => ({
-          name: String(f.properties.eventname ?? 'Storm').replace(/-\d+$/, ''),
-          lon: f.geometry.coordinates[0],
-          lat: f.geometry.coordinates[1],
-          detail: `Winds up to ${Math.round((f.properties.severitydata as { severity?: number })?.severity ?? 0)} km/h`
-        }))
-    );
-  storms.catch(() => (storms = null));
-  return storms;
 }
 
 export type LonLat = [number, number];

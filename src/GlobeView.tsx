@@ -1,11 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 import {
   AboutPanel, Clock, ClockColumn, Legend, MAP_IDS, MapMenu, OVERLAYS, OverlaysPanel, PanelId, PlaceCard, ScaleBar, SearchPanel,
   SettingsPanel, ToolButtons, mapTitle, overlaysFor, positionText
 } from './components/MapUi';
+import { SavedPanel, StormCard } from './components/Saved';
 import { StationVideo } from './components/StationVideo';
 import type { MapApi, Measuring } from './components/WeatherMap';
+import {
+  MOST_PLACES, Outlook, allowNotifications, alertsWanted, cycloneWarnings, keepAlertsWanted, keepPlaces, loadOutlooks, newWarnings, notify, placeId, savedPlaces, warningText
+} from './services/alerts';
 import type { Place } from './services/places';
+import { Storm, loadStorms, stormAt } from './services/storms';
 import { dayMonthText, direction, monthText, setLang, t as tr } from './services/i18n';
 import { isoDaysAgo, photoCloudDate } from './services/baseMaps';
 import { ECMWF_CREDIT, newestRun } from './services/ecmwf';
@@ -16,6 +22,8 @@ import { newestLiveFrame } from './services/startup';
 
 const WeatherMap = React.lazy(() => import('./components/WeatherMap').then((m) => ({ default: m.WeatherMap })));
 
+/** One empty list for all, so that the map does not redraw while waiting. */
+const NO_STORMS: Storm[] = [];
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -47,6 +55,12 @@ export const GlobeView: React.FC = () => {
   setLang(settings.lang); // before anything below reads a text
   const [panel, setPanel] = useState<PanelId>(null);
   const [place, setPlace] = useState<Place | null>(null);
+  const [stormList, setStormList] = useState<Storm[] | null>(null);
+  const [stormId, setStormId] = useState<string | null>(null);
+  const [saved, setSaved] = useState(savedPlaces);
+  const [forecasts, setForecasts] = useState<Map<string, Outlook>>(new Map());
+  const [alerts, setAlerts] = useState(alertsWanted);
+  const [told, setTold] = useState<Array<{ place: Place; text: string }>>([]);
   const [view, setView] = useState<View>(start);
   const [scale, setScale] = useState(9784);
   const [loading, setLoading] = useState(true);
@@ -244,6 +258,99 @@ export const GlobeView: React.FC = () => {
       return next;
     });
 
+  // ---- Storms, saved places and alerts -------------------------------------------------------
+  useEffect(() => {
+    let current = true;
+    const look = () =>
+      loadStorms()
+        .then((list) => current && setStormList(list))
+        .catch((err) => console.warn('[storms]', err));
+    void look();
+    const timer = window.setInterval(look, 20 * MINUTE);
+    return () => {
+      current = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+  // Also in a hidden tab: that is when an alert is of use.
+  useEffect(() => {
+    if (!saved.length) return;
+    const abort = new AbortController();
+    const look = () =>
+      loadOutlooks(saved, abort.signal)
+        .then(setForecasts)
+        .catch((err) => !abort.signal.aborted && console.warn('[saved places]', err));
+    void look();
+    const timer = window.setInterval(look, 20 * MINUTE);
+    return () => {
+      abort.abort();
+      window.clearInterval(timer);
+    };
+  }, [saved]);
+  const outlooks = useMemo<Map<string, Outlook>>(
+    () =>
+      new Map(saved.flatMap((p) => {
+        const o = forecasts.get(placeId(p));
+        return o ? [[placeId(p), { ...o, warnings: [...cycloneWarnings(p, stormList ?? [], Date.now()), ...o.warnings] }] as [string, Outlook]] : [];
+      })),
+    [saved, forecasts, stormList]
+  );
+  const alertText = useRef(settings);
+  alertText.current = settings;
+  useEffect(() => {
+    if (!alerts) return;
+    const texts = new Map<Place, string[]>();
+    for (const { id, warning } of newWarnings(outlooks)) {
+      const at = saved.find((p) => placeId(p) === id);
+      if (at) texts.set(at, [...(texts.get(at) ?? []), warningText(warning, alertText.current)]);
+    }
+    for (const [at, list] of texts) {
+      const text = list.join('. ');
+      // What is told while the last alert is still on screen joins it.
+      setTold((old) => {
+        const same = old.find((x) => placeId(x.place) === placeId(at));
+        return [...old.filter((x) => x !== same), { place: at, text: same ? `${same.text}. ${text}` : text }];
+      });
+      if (document.hidden) notify(at.name, text, at).catch((err) => console.warn('[alerts]', err));
+    }
+  }, [alerts, outlooks, saved]);
+  const changeSaved = (next: Place[]) => {
+    setSaved(next);
+    keepPlaces(next);
+  };
+  const isSaved = (p: Place) => saved.some((q) => placeId(q) === placeId(p));
+  const toggleSaved = (p: Place) => {
+    if (isSaved(p)) changeSaved(saved.filter((q) => placeId(q) !== placeId(p)));
+    else if (saved.length >= MOST_PLACES) setProblem('There is room for 20 saved places');
+    else changeSaved([...saved, p]);
+  };
+  const toggleAlerts = async () => {
+    setAlerts(!alerts);
+    keepAlertsWanted(!alerts);
+    if (!alerts && !(await allowNotifications().catch(() => false))) setProblem('Alerts will show on this page only: the browser does not allow notifications');
+  };
+  const goTo = (p: Place) => {
+    api.current?.flyTo(p.lon, p.lat, 8);
+    setPanel(null);
+    setTold([]);
+    setStormId(null);
+    setPlace(p);
+  };
+  const goToStorm = (s: Storm) => {
+    const at = stormAt(s, Date.now());
+    if (at) api.current?.flyTo(((at.lon + 540) % 360) - 180, at.lat, 5);
+    setChosen(null); // the storm is shown where it is now
+    setPanel(null);
+    setPlace(null);
+    setStormId(s.id);
+  };
+  const onStorm = useCallback((id: string) => {
+    setStormId(id);
+    setPlace(null);
+    setPanel(null);
+  }, []);
+  const storm = stormList?.find((s) => s.id === stormId);
+
   const locate = () => {
     if (!('geolocation' in navigator)) {
       setProblem('This browser cannot share a location');
@@ -274,6 +381,7 @@ export const GlobeView: React.FC = () => {
       if (e.key === 'Escape') {
         setPanel(null);
         setPlace(null);
+        setStormId(null);
         setVideo(false);
         startMeasure(null);
         return;
@@ -315,6 +423,7 @@ export const GlobeView: React.FC = () => {
   }, []);
   const onPlace = useCallback((p: Place) => {
     setPlace(p);
+    setStormId(null);
     setPanel(null);
   }, []);
 
@@ -338,6 +447,8 @@ export const GlobeView: React.FC = () => {
           onLoading={setLoading}
           onProblem={setProblem}
           onPlace={onPlace}
+          stormList={stormList ?? NO_STORMS}
+          onStorm={onStorm}
           onVideo={openVideo}
           onMeasure={onMeasure}
           onMeasureDone={onMeasureDone}
@@ -357,22 +468,26 @@ export const GlobeView: React.FC = () => {
             <SearchPanel
               lang={settings.lang}
               onPick={(hit) => {
-                api.current?.flyTo(hit.lon, hit.lat, hit.storm ? 5 : 8);
-                setPanel(null);
-                if (!hit.storm) setPlace(hit);
+                if (hit.storm) goToStorm(hit.storm);
+                else goTo(hit);
               }}
             />
           )}
           {panel === 'settings' && <SettingsPanel settings={settings} onChange={changeSettings} />}
+          {panel === 'saved' && (
+            <SavedPanel places={saved} outlooks={outlooks} settings={settings} alerts={alerts} onAlerts={toggleAlerts} onPick={goTo} onRemove={toggleSaved} />
+          )}
           {panel === 'about' && <AboutPanel lang={settings.lang} />}
-          {panel === 'overlays' && <OverlaysPanel map={map} on={overlays} onToggle={toggle} onStation={() => {
+          {panel === 'overlays' && <OverlaysPanel map={map} on={overlays} onToggle={toggle} storms={stormList} onStorm={goToStorm} onStation={() => {
             setPanel(null);
             api.current?.findStation();
           }} />}
-          {!panel && place && <PlaceCard place={place} settings={settings} onClose={() => setPlace(null)} />}
+          {!panel && place && <PlaceCard place={place} settings={settings} saved={isSaved(place)} onSave={() => toggleSaved(place)} onClose={() => setPlace(null)} />}
+          {!panel && !place && storm && <StormCard storm={storm} time={family === 'hd' ? Date.parse(`${day}T12:00:00Z`) : (time ?? Date.now())} settings={settings} onClose={() => setStormId(null)} />}
         </div>
         <ToolButtons
           panel={panel}
+          news={[...outlooks.values()].some((o) => o.warnings.length > 0)}
           onPanel={setPanel}
           measuring={measure.kind}
           onMeasure={startMeasure}
@@ -381,6 +496,17 @@ export const GlobeView: React.FC = () => {
           onZoom={(by) => api.current?.zoom(by)}
         />
       </div>
+
+      {told.length > 0 && !panel && !place && !storm && (
+        <div role="alert" dir={direction()} className="oe-panel absolute z-30 top-1.5 inset-x-0 mx-auto w-fit max-w-[min(420px,calc(100vw-130px))] rounded-xl ps-3 max-h-[40vh] overflow-y-auto oe-scroll flex items-start text-[13px] leading-snug max-[699px]:top-[96px]">
+          <div className="py-1">
+            {told.map(({ place: at, text }) => (
+              <button key={placeId(at)} onClick={() => goTo(at)} className="block w-full py-1 text-start"><b>{at.name}</b> {text}</button>
+            ))}
+          </div>
+          <button onClick={() => setTold([])} aria-label={tr('Close')} className="w-9 h-9 shrink-0 flex items-center justify-center"><X size={16} /></button>
+        </div>
+      )}
 
       {/* Bottom: clock over the credit line. */}
       <div className="absolute z-10 inset-x-0 bottom-0 pointer-events-none flex flex-col items-center gap-1.5 text-[11px] font-medium [text-shadow:0_0_3px_#000,0_1px_2px_#000]">
