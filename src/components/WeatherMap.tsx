@@ -770,7 +770,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
   return (
     <div className="absolute inset-0">
       <div ref={box} className="w-full h-full" />
-      <canvas ref={windCanvas} className="absolute inset-0 pointer-events-none" />
+      <canvas ref={windCanvas} className="absolute inset-0 w-full h-full pointer-events-none" />
       {overlays.has('crosshair') && (
         <div className="absolute inset-0 pointer-events-none">
           <div className="absolute left-1/2 top-1/2 w-8 h-px -translate-x-1/2 bg-white shadow" />
