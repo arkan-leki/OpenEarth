@@ -32,7 +32,7 @@ export interface Orbiter extends Used {
   record: SatRec;
   /** Minutes for one round. */
   period: number;
-  /** Goes round as fast as the Earth turns, so it stays above one place. */
+  /** Goes round as fast as the Earth turns: it stays near one place, drawing a small figure of eight there each day. */
   still: boolean;
 }
 
@@ -109,9 +109,9 @@ export function whereIs(sat: Orbiter, time: number): Whereabouts | null {
 }
 
 /** The path over the ground between two moments; it runs on past the date line instead of jumping back. */
-export function pathOf(sat: Orbiter, from: number, to: number): LonLat[] {
+export function pathOf(sat: Orbiter, from: number, to: number, step = 30_000): LonLat[] {
   const out: LonLat[] = [];
-  const steps = Math.max(1, Math.ceil((to - from) / 30_000));
+  const steps = Math.max(1, Math.ceil((to - from) / step));
   for (let n = 0; n <= steps; n++) {
     const found = whereIs(sat, from + ((to - from) * n) / steps);
     if (!found) continue;

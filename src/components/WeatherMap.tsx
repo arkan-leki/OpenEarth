@@ -198,7 +198,7 @@ function showOrbits(map: maplibregl.Map, o: typeof import('../services/orbits'),
         labelLine(tr(sat.job), 'font-weight:500;font-size:12px'),
         labelLine(`${tr('Height')} \u2066${Math.round(now.height).toLocaleString('en')} km\u2069`, style),
         labelLine(`${tr('Speed')} \u2066${Math.round(now.speed * 3600).toLocaleString('en')} km/h\u2069`, style),
-        labelLine(sat.still ? tr('Stays over one place') : `${tr('One round takes')} \u2066${Math.round(sat.period)} min\u2069`, style)
+        labelLine(sat.still ? tr('Stays near one place; the line is its last 24 hours') : `${tr('One round takes')} \u2066${Math.round(sat.period)} min\u2069`, style)
       );
       popup.setLngLat(now.at);
       if (!popup.isOpen()) popup.addTo(map);
@@ -207,7 +207,7 @@ function showOrbits(map: maplibregl.Map, o: typeof import('../services/orbits'),
     if (Date.now() - drawnAt < (own && !own.sat.still ? 3_000 : 20_000)) return;
     drawnAt = Date.now();
     setData(map, 'orbits', collection([
-      ...sats.filter((s) => !s.still).flatMap((s) => [
+      ...sats.flatMap((s) => s.still ? [feature('LineString', o.pathOf(s, time - s.period * MINUTE, time, 10 * MINUTE), { kind: 'ahead' })] : [
         feature('LineString', o.pathOf(s, time - 25 * MINUTE, time), { kind: 'past' }),
         feature('LineString', o.pathOf(s, time, time + s.period * MINUTE), { kind: 'ahead' })
       ]),
