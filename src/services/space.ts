@@ -34,6 +34,9 @@ export function skyAt(time: number): Sky {
   return { sun: below(sunLon, 0), moon: below(moonLon, moonLat), phase: (((moonLon - sunLon) % 360) + 360) % 360 };
 }
 
+/** The map's scale at a latitude. The flat map ends at 85.05 degrees, and MapLibre keeps the globe's size from there to the pole. */
+export const scaleAt = (lat: number): number => cos(Math.min(Math.abs(lat), 85.051129));
+
 /** A direction as seen from above the middle of the map: right, up, towards the eye. */
 function towards([lon, lat]: [number, number], centre: { lng: number; lat: number }): [number, number, number] {
   const turn = lon - centre.lng;
@@ -128,7 +131,7 @@ export function startSpace(map: maplibregl.Map, canvas: HTMLCanvasElement, time:
     const centre = map.getCenter();
     // MapLibre's camera stands this many pixels above the ground; from there less than half the globe shows.
     const camera = h / 2 / Math.tan((map.getVerticalFieldOfView() / 2) * RAD);
-    const globe = (512 * 2 ** map.getZoom()) / (2 * Math.PI) / cos(centre.lat);
+    const globe = (512 * 2 ** map.getZoom()) / (2 * Math.PI) / scaleAt(centre.lat);
     const far = camera + globe;
     const r = (camera * globe) / Math.sqrt(far * far - globe * globe);
     if (r > Math.hypot(w, h) / 2) return; // the ground fills the screen
@@ -161,7 +164,7 @@ export function startSpace(map: maplibregl.Map, canvas: HTMLCanvasElement, time:
     ctx.globalCompositeOperation = 'source-over';
 
     if (moon) {
-      const size = r * MOON_SIZE;
+      const size = Math.min(22, r * MOON_SIZE);
       const [x, y] = towards(sky.moon, centre);
       const from = Math.atan2(-y, x);
       // The menu covers the left of wide screens, the buttons the right edge.

@@ -49,9 +49,9 @@ export interface View {
 }
 export const HOME: View = { lat: 30.1, lon: 59, zoom: 4 };
 export function readAddress(maps: readonly string[]): { view: View; map: MapId } {
-  const [, lat, lon, zoom] = /view=(-?[\d.]+),(-?[\d.]+),([\d.]+)z/.exec(window.location.hash)?.map(Number) ?? [];
+  const [, lat, lon, zoom] = /view=(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)z/.exec(window.location.hash)?.map(Number) ?? [];
   const map = /map=([\w-]+)/.exec(window.location.hash)?.[1];
-  const valid = Number.isFinite(lat) && Math.abs(lat) <= 85 && Number.isFinite(lon) && Math.abs(lon) <= 180 && Number.isFinite(zoom);
+  const valid = Number.isFinite(lat) && Math.abs(lat) <= 90 && Number.isFinite(lon) && Math.abs(lon) <= 180 && Number.isFinite(zoom);
   return { view: valid ? { lat, lon, zoom } : HOME, map: map && maps.includes(map) ? (map as MapId) : 'live' };
 }
 export function writeAddress(view: View, map: MapId): void {

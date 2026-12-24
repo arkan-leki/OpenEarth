@@ -17,7 +17,7 @@ import { rainReady, rainSourceAt, RainSource } from '../services/rainTiles';
 import { City, Place, cityName, dataUrl, loadCities } from '../services/places';
 import { Lang, direction, isRtl, t as tr } from '../services/i18n';
 import type { Orbiter } from '../services/orbits';
-import { startSpace } from '../services/space';
+import { scaleAt, startSpace } from '../services/space';
 import { startWind } from '../services/windParticles';
 
 maplibregl.setWorkerUrl(workerUrl);
@@ -431,6 +431,8 @@ export const WeatherMap: React.FC<Props> = (props) => {
         container: box.current,
         style: {
           version: 8,
+          // From the start: a flat map would not let the first view near a pole.
+          projection: { type: settings.globe ? 'globe' : 'mercator' },
           glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
           sources: {},
           layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#0b1a2c' } }]
@@ -459,7 +461,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
 
     const report = () => {
       const c = m.getCenter().wrap();
-      const metres = (40_075_016.7 * Math.cos((c.lat * Math.PI) / 180)) / (512 * 2 ** m.getZoom());
+      const metres = (40_075_016.7 * scaleAt(c.lat)) / (512 * 2 ** m.getZoom());
       call.current.onView({ lat: c.lat, lon: c.lng, zoom: m.getZoom() + 1 }, metres);
     };
     m.on('move', report);
