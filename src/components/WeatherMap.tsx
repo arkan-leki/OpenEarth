@@ -431,7 +431,6 @@ export const WeatherMap: React.FC<Props> = (props) => {
         container: box.current,
         style: {
           version: 8,
-          // From the start: a flat map would not let the first view near a pole.
           projection: { type: settings.globe ? 'globe' : 'mercator' },
           glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
           sources: {},
@@ -454,6 +453,8 @@ export const WeatherMap: React.FC<Props> = (props) => {
       setError(err instanceof Error ? err.message : String(err));
       return;
     }
+    // Until the style is read the map counts as flat, which does not allow views near a pole: go there again.
+    m.once('style.load', () => m.jumpTo({ center: [start.lon, start.lat], zoom: start.zoom - 1 }));
     m.touchZoomRotate.disableRotation();
     m.keyboard.disableRotation();
     registerRadarTiles();
