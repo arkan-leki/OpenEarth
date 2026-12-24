@@ -41,6 +41,8 @@ humidity, dew point and wet bulb.
   air quality and days with possible dust.
 - **Search** for a place or a tropical storm, in Latin or Arabic script.
 - **Day and night:** the night side darkens, with city lights on the satellite, radar and rain maps.
+- **Satellite orbits:** the nine satellites these maps are made from, live above the place where each
+  one is. Tap one for its job, height and speed. Orbit records from CelesTrak.
 - **Measure** a distance or an area.
 - **Settings:** language, time zone, clock, units, animation speed, flat map or globe.
 - **Links:** the address holds the place and map, for example
@@ -56,7 +58,8 @@ humidity, dew point and wet bulb.
 | I | Pressure lines | N | Night boundary |
 | F | Active fires | G | Coordinate grid |
 | S | Tropical systems | C | Crosshair |
-| L | Labels | Space | Play or pause |
+| L | Labels | O | Satellite orbits |
+| Space | Play or pause | | |
 
 Some overlays exist only on some maps.
 
@@ -110,6 +113,7 @@ radar pictures are sorted into rain, cloud, fog and dust in background workers.
 | `src/services/rainTiles.ts`, `radarClassify.ts` | Radar rain, cloud types |
 | `src/services/ecmwf.ts`, `joinedRain.ts` | Rain & Clouds |
 | `src/services/forecast.ts` | Wind, temperature, humidity, pressure |
+| `src/services/orbits.ts` | Satellite positions and paths |
 | `src/services/places.ts`, `i18n.ts` | Cities, search, languages |
 | `public/data/` | Coastlines, borders, place names |
 

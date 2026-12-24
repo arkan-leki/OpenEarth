@@ -16,6 +16,7 @@ import { RADAR_BOUNDS, RADAR_MAX_ZOOM, RadarLayer, isSharp, prepareCover, prepar
 import { rainReady, rainSourceAt, RainSource } from '../services/rainTiles';
 import { City, Place, cityName, dataUrl, loadCities } from '../services/places';
 import { Lang, direction, isRtl, t as tr } from '../services/i18n';
+import type { Orbiter } from '../services/orbits';
 import { startWind } from '../services/windParticles';
 
 maplibregl.setWorkerUrl(workerUrl);
@@ -32,6 +33,8 @@ interface Props {
   map: MapId;
   /** Moment to show, in ms; null while it is still being looked up. */
   time: number | null;
+  /** The newest moment is on show, not one the visitor picked. */
+  latest: boolean;
   /** Day of the HD photo, YYYY-MM-DD. */
   day: string;
   overlays: ReadonlySet<OverlayId>;
@@ -87,6 +90,24 @@ function drawDot(): ImageData {
   return ctx.getImageData(0, 0, 16, 16);
 }
 
+/** A body with a solar panel on each side. */
+function drawSatellite(): ImageData {
+  const c = document.createElement('canvas');
+  c.width = c.height = 52;
+  const ctx = c.getContext('2d') as CanvasRenderingContext2D;
+  ctx.translate(26, 26);
+  ctx.rotate(-Math.PI / 4);
+  const parts: Array<[string, number, number, number, number]> = [['#fff', -11, -1.5, 22, 3], ['#6fd3ff', -23, -6, 13, 12], ['#6fd3ff', 10, -6, 13, 12], ['#fff', -6, -8, 12, 16]];
+  ctx.strokeStyle = 'rgba(10,14,20,.9)';
+  ctx.lineWidth = 5;
+  for (const [, x, y, w, h] of parts) ctx.strokeRect(x, y, w, h);
+  for (const [colour, x, y, w, h] of parts) {
+    ctx.fillStyle = colour;
+    ctx.fillRect(x, y, w, h);
+  }
+  return ctx.getImageData(0, 0, 52, 52);
+}
+
 /** A small rounded tag with a value on its own colour, and an arrow for wind. */
 function drawPill(text: string, [r, g, b]: [number, number, number], arrow: number | null): ImageData {
   const c = document.createElement('canvas');
@@ -130,13 +151,7 @@ const CONDITION: Record<Condition, string> = { snow: 'Snow', rain: 'Rain', dust:
 
 /** One plain word, and under it the details and who says so. */
 function conditionLabel(answer: Answer | null, rtl: boolean): HTMLElement[] {
-  const line = (text: string, style: string) => {
-    const el = document.createElement('div');
-    el.textContent = text;
-    el.style.cssText = style;
-    return el;
-  };
-  if (!answer) return [line(tr('No information here'), '')];
+  if (!answer) return [labelLine(tr('No information here'), '')];
   const { is, rate, seen, unsure, from, airport } = answer;
   const kind = seen && KINDS.find((k) => k.id === seen.kind)?.label;
   const details = [
@@ -146,9 +161,65 @@ function conditionLabel(answer: Answer | null, rtl: boolean): HTMLElement[] {
     airport ? `${tr('airport')} \u2066${airport.id}, ${Math.round(airport.km)} km\u2069` : tr(from)
   ].filter(Boolean);
   return [
-    line(tr(unsure ? (is === 'dust' ? 'Dust possible' : 'Fog possible') : CONDITION[is]), 'font-size:15px'),
-    line(details.join(rtl ? '، ' : ', '), 'font-weight:500;font-size:12px;opacity:.72')
+    labelLine(tr(unsure ? (is === 'dust' ? 'Dust possible' : 'Fog possible') : CONDITION[is]), 'font-size:15px'),
+    labelLine(details.join(rtl ? '، ' : ', '), 'font-weight:500;font-size:12px;opacity:.72')
   ];
+}
+
+const labelLine = (text: string, style: string) => {
+  const el = document.createElement('div');
+  el.textContent = text;
+  el.style.cssText = style;
+  return el;
+};
+const MINUTE = 60_000;
+
+/** Keeps the satellites moving, with the details of the picked one beside it, until the returned function is called. */
+function showOrbits(map: maplibregl.Map, o: typeof import('../services/orbits'), sats: Orbiter[], fixed: number | null, picked: number | null): () => void {
+  const label = document.createElement('div');
+  label.dir = direction();
+  const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, maxWidth: '240px', className: 'oe-popup', offset: 14 }).setDOMContent(label);
+  const chosen = sats.find((s) => s.id === picked);
+  let drawnAt = 0;
+  const tick = () => {
+    if (document.hidden) return;
+    const time = fixed ?? Date.now();
+    const seen = sats.flatMap((sat) => {
+      const now = o.whereIs(sat, time);
+      return now ? [{ sat, now }] : [];
+    });
+    setData(map, 'satellites', collection(seen.map(({ sat, now }) => feature('Point', now.at, { id: sat.id, name: sat.name, anchor: sat.side === 'right' ? 'left' : sat.side === 'left' ? 'right' : 'top' }))));
+    const own = seen.find((s) => s.sat === chosen);
+    if (own) {
+      const { sat, now } = own;
+      const style = 'font-weight:500;font-size:12px;opacity:.72';
+      label.replaceChildren(
+        labelLine(sat.name, 'font-size:15px'),
+        labelLine(tr(sat.job), 'font-weight:500;font-size:12px'),
+        labelLine(`${tr('Height')} \u2066${Math.round(now.height).toLocaleString('en')} km\u2069`, style),
+        labelLine(`${tr('Speed')} \u2066${Math.round(now.speed * 3600).toLocaleString('en')} km/h\u2069`, style),
+        labelLine(sat.still ? tr('Stays over one place') : `${tr('One round takes')} \u2066${Math.round(sat.period)} min\u2069`, style)
+      );
+      popup.setLngLat(now.at);
+      if (!popup.isOpen()) popup.addTo(map);
+    }
+    // Lines barely change within seconds; the ring goes along with a satellite that moves.
+    if (Date.now() - drawnAt < (own && !own.sat.still ? 3_000 : 20_000)) return;
+    drawnAt = Date.now();
+    setData(map, 'orbits', collection([
+      ...sats.filter((s) => !s.still).flatMap((s) => [
+        feature('LineString', o.pathOf(s, time - 25 * MINUTE, time), { kind: 'past' }),
+        feature('LineString', o.pathOf(s, time, time + s.period * MINUTE), { kind: 'ahead' })
+      ]),
+      ...(own ? [feature('LineString', o.ringAround(own.now.at, own.sat.reach), { kind: 'ring' })] : [])
+    ]));
+  };
+  tick();
+  const timer = fixed === null ? window.setInterval(tick, 1000) : 0;
+  return () => {
+    window.clearInterval(timer);
+    popup.remove();
+  };
 }
 
 const setData = (map: maplibregl.Map, id: string, data: unknown) =>
@@ -225,6 +296,25 @@ function addVectorLayers(map: maplibregl.Map): void {
   geojson('storms');
   layer({ id: 'storm-marks', type: 'circle', source: 'storms', paint: { 'circle-radius': 9, 'circle-color': '#e23b4e', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
   layer({ id: 'storms', type: 'symbol', source: 'storms', layout: text({ 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-anchor': 'left', 'text-offset': [1.1, 0], 'text-allow-overlap': true }), paint: TEXT });
+  geojson('orbits');
+  // A dark edge, so that the lines show on every map.
+  layer({ id: 'orbits-under', type: 'line', source: 'orbits', filter: ['==', ['get', 'kind'], 'ahead'], layout: { 'line-join': 'round' }, paint: { 'line-color': '#0a141e', 'line-width': 4.2, 'line-opacity': 0.5 } });
+  const path = (kind: string, paint: Record<string, unknown>) =>
+    layer({ id: `orbits-${kind}`, type: 'line', source: 'orbits', filter: ['==', ['get', 'kind'], kind], layout: { 'line-join': 'round' }, paint: { 'line-color': '#6fd3ff', 'line-width': 2, ...paint } });
+  path('past', { 'line-opacity': 0.3 });
+  path('ahead', { 'line-opacity': 0.85 });
+  path('ring', { 'line-color': '#fff', 'line-dasharray': [3, 2] });
+  map.addImage('satellite', drawSatellite(), { pixelRatio: 2 });
+  geojson('satellites');
+  layer({
+    id: 'satellites', type: 'symbol', source: 'satellites',
+    layout: text({
+      'icon-image': 'satellite', 'icon-allow-overlap': true, 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 12,
+      // Two satellites share the place at 0°: their names go to different sides.
+      'text-anchor': ['get', 'anchor'], 'text-offset': ['match', ['get', 'anchor'], 'left', ['literal', [1.2, 0]], 'right', ['literal', [-1.2, 0]], ['literal', [0, 0.9]]], 'text-allow-overlap': true
+    }),
+    paint: { ...TEXT, 'text-color': '#bfeaff' }
+  });
   geojson('measure');
   layer({ id: 'measure-area', type: 'fill', source: 'measure', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#2f8bff', 'fill-opacity': 0.25 } });
   layer({ id: 'measure-line', type: 'line', source: 'measure', filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': '#fff', 'line-width': 2.4 } });
@@ -293,7 +383,7 @@ function useField(map: maplibregl.Map | null, id: FieldId | null, time: number |
 }
 
 export const WeatherMap: React.FC<Props> = (props) => {
-  const { start, map: mode, time, day, overlays, settings, measuring, upcoming } = props;
+  const { start, map: mode, time, latest, day, overlays, settings, measuring, upcoming } = props;
   const box = useRef<HTMLDivElement>(null);
   const windCanvas = useRef<HTMLCanvasElement>(null);
   const call = useRef(props);
@@ -663,6 +753,36 @@ export const WeatherMap: React.FC<Props> = (props) => {
     };
   }, [map, storms]);
 
+  const orbitsOn = overlays.has('orbits');
+  /** The satellite whose details are open. */
+  const [picked, setPicked] = useState<number | null>(null);
+  // The moment on the map when the visitor went to one, otherwise this very moment.
+  const orbitTime = latest ? null : time;
+  useEffect(() => {
+    if (!map || !orbitsOn) return;
+    let stop = () => {};
+    let current = true;
+    // The orbit mathematics is only downloaded when someone wants to see it.
+    import('../services/orbits')
+      .then(async (o) => {
+        const sats = await o.loadOrbiters();
+        if (current) stop = showOrbits(map, o, sats, orbitTime, picked);
+      })
+      .catch((err) => {
+        console.warn('[orbits]', err);
+        if (current) problem('The satellite positions are not available');
+      });
+    return () => {
+      current = false;
+      stop();
+    };
+  }, [map, orbitsOn, orbitTime, picked, settings.lang, problem]);
+  useEffect(() => {
+    if (!map || orbitsOn) return;
+    setPicked(null);
+    for (const id of ['orbits', 'satellites']) setData(map, id, collection([]));
+  }, [map, orbitsOn]);
+
   // ---- Clicks: a place, a storm, a value, a kind of cloud --------------------------------------
   const clickState = useRef({ mode, time, field, rainModel, settings });
   clickState.current = { mode, time, field, rainModel, settings };
@@ -674,9 +794,16 @@ export const WeatherMap: React.FC<Props> = (props) => {
     const onClick = async (e: maplibregl.MapMouseEvent) => {
       const asked = ++clicks;
       const { mode: m, time: t, field: f, settings: s } = clickState.current;
-      const [hit] = map.queryRenderedFeatures(e.point, { layers: ['storm-marks', 'storms', 'values', 'cities'] });
+      const [hit] = map.queryRenderedFeatures(e.point, { layers: ['satellites', 'storm-marks', 'storms', 'values', 'cities'] });
       const { lng, lat } = e.lngLat.wrap();
       popup.remove();
+      if (hit?.source === 'satellites') {
+        // Where two lie on top of each other, the next tap takes the other one.
+        const here = [...new Set(map.queryRenderedFeatures(e.point, { layers: ['satellites'] }).map((f) => Number(f.properties.id)))];
+        setPicked((old) => here[(here.indexOf(old ?? -1) + 1) % here.length]);
+        return;
+      }
+      setPicked(null);
       if (hit?.source === 'storms') {
         label.textContent = `${hit.properties.name}: ${hit.properties.detail}`;
         popup.setLngLat(e.lngLat).addTo(map);
@@ -705,7 +832,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
       }
     };
     const pointer = (e: maplibregl.MapMouseEvent) => {
-      const over = map.queryRenderedFeatures(e.point, { layers: ['storm-marks', 'values', 'cities'] }).length > 0;
+      const over = map.queryRenderedFeatures(e.point, { layers: ['satellites', 'storm-marks', 'values', 'cities'] }).length > 0;
       map.getCanvas().style.cursor = over ? 'pointer' : '';
     };
     map.on('click', onClick);

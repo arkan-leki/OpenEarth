@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Check, ChevronDown, ChevronUp, CloudRain, Crosshair, Droplets, Flame, Gauge, Grid3x3, Info, Layers, LocateFixed, LucideIcon,
-  MapPin, MapPinned, Menu, Minus, Moon, Pause, Play, Plus, Radar, Ruler, Satellite, Search, Settings as Gear, SkipForward, Spline, SquareDashed,
+  MapPin, MapPinned, Menu, Minus, Moon, Orbit, Pause, Play, Plus, Radar, Ruler, Satellite, Search, Settings as Gear, SkipForward, Spline, SquareDashed,
   Cloudy, Tag, Thermometer, Tornado, Wind, X
 } from 'lucide-react';
 import { AirQuality, airStep, loadAirQuality } from '../services/airQuality';
@@ -184,6 +184,7 @@ export const OVERLAYS: Overlay[] = [
   { id: 'values', label: 'City Values', key: 'E', icon: Thermometer, on: (m) => m !== 'hd' },
   { id: 'borders', label: 'Border Lines', key: 'B', icon: Minus, on: always },
   { id: 'kurdistan', label: 'Kurdistan Border', key: 'K', icon: MapPinned, on: always },
+  { id: 'orbits', label: 'Satellite Orbits', key: 'O', icon: Orbit, on: always },
   { id: 'night', label: 'Night Boundary', key: 'N', icon: Moon, on: (m) => m !== 'hd' },
   { id: 'grid', label: 'Coordinate Grid', key: 'G', icon: Grid3x3, on: always },
   { id: 'crosshair', label: 'Crosshair', key: 'C', icon: Crosshair, on: always }
@@ -266,6 +267,7 @@ const ABOUT: Record<Lang, Array<[string, string]>> = {
     ['Radar', 'is rain and snow measured by ground radars, every 10 minutes for two hours. Where no radar reaches, such as Iraq and Iran, EUMETSAT satellites and the forecast model fill in together. Earlier hours come from NASA satellites. Radars that show interference instead of rain are ignored. Click the map to see the rate and the cloud type.'],
     ['Rain & Clouds', "uses the European model (ECMWF), without radar. Past hours are corrected with EUMETSAT clouds and rain and NASA's satellite record; coming hours are the forecast alone."],
     ['Other forecasts', "come from Canada's 15 km world model, ten days ahead."],
+    ['Satellite Orbits', 'shows the nine satellites these maps are made from, above the place where each one is. Six stay over one spot; three circle the Earth, with their path ahead as a line. Tap one for its job, height and speed. Switch it on under Map Overlays.'],
     ['Kurdistan Border', 'is approximate. It follows the edges of provinces and districts; no official border exists. Switch it on under Map Overlays.']
   ],
   ckb: [
@@ -274,6 +276,7 @@ const ABOUT: Record<Lang, Array<[string, string]>> = {
     ['ڕادار', 'باران و بەفرە کە ڕاداری زەوی پێواویەتی، هەر ١٠ خولەک جارێک بۆ دوو کاتژمێر. لەو شوێنانەی ڕادار نایانگاتێ، وەک عێراق و ئێران، مانگە دەستکردەکانی EUMETSAT و مۆدێلی پێشبینی پێکەوە پڕی دەکەنەوە. کاتژمێرە کۆنترەکان لە مانگە دەستکردەکانی ناساوەن. ئەو ڕادارانەی لەبری باران تێکچوون پیشان دەدەن پشتگوێ دەخرێن. کرتە لە نەخشەکە بکە بۆ بینینی بڕی باران و جۆری هەور.'],
     ['باران و هەور', 'مۆدێلی ئەوروپی (ECMWF) بەکاردەهێنێت، بەبێ ڕادار. کاتژمێرەکانی ڕابردوو بە هەور و بارانی EUMETSAT و تۆماری ناسا ڕاست دەکرێنەوە. کاتژمێرەکانی داهاتوو تەنیا پێشبینین.'],
     ['پێشبینییەکانی تر', 'لە مۆدێلی جیهانیی ١٥ کیلۆمەتریی کەنەداوەن، بۆ دە ڕۆژی داهاتوو.'],
+    ['خولگەی مانگە دەستکردەکان', 'ئەو نۆ مانگە دەستکردە پیشان دەدات کە ئەم نەخشانەیان لێ دروست دەکرێت، لەسەر ئەو شوێنەی هەریەکەیان لێیە. شەشیان لەسەر یەک شوێن دەمێننەوە؛ سێیان بەدەوری زەویدا دەسوڕێنەوە و ڕێگاکەیان بە هێڵ دیارە. کرتە لە یەکێکیان بکە بۆ بینینی کار و بەرزی و خێراییەکەی. لە چینەکانی نەخشە کارای بکە.'],
     ['سنووری کوردستان', 'نزیکەییە. بە پێی لێواری پارێزگا و قەزاکانە؛ سنوورێکی فەرمی نییە. لە چینەکانی نەخشە دەتوانیت پێی بکەیت.']
   ],
   ar: [
@@ -282,6 +285,7 @@ const ABOUT: Record<Lang, Array<[string, string]>> = {
     ['الرادار', 'مطر وثلج تقيسهما الرادارات الأرضية كل 10 دقائق لمدة ساعتين. حيث لا يصل الرادار، مثل العراق وإيران، تكمل أقمار EUMETSAT ونموذج التوقعات الصورة معًا. الساعات الأقدم من أقمار ناسا. يتم تجاهل الرادارات التي تُظهر تشويشًا بدل المطر. انقر على الخريطة لرؤية شدة المطر ونوع السحب.'],
     ['المطر والغيوم', 'تستخدم النموذج الأوروبي (ECMWF) من دون رادار. تُصحح الساعات الماضية بسحب وأمطار EUMETSAT وسجل ناسا. الساعات القادمة توقعات فقط.'],
     ['التوقعات الأخرى', 'من النموذج العالمي الكندي بدقة 15 كم، لعشرة أيام قادمة.'],
+    ['مدارات الأقمار الصناعية', 'تعرض الأقمار الصناعية التسعة التي صُنعت منها هذه الخرائط، فوق المكان الذي يوجد فيه كل منها. ستة تبقى فوق نقطة واحدة، وثلاثة تدور حول الأرض ويظهر مسارها كخط. انقر على أحدها لمعرفة عمله وارتفاعه وسرعته. فعّلها من طبقات الخريطة.'],
     ['حدود كردستان', 'تقريبية. تتبع حواف المحافظات والأقضية، ولا توجد حدود رسمية. يمكنك إظهارها من طبقات الخريطة.']
   ]
 };

@@ -216,7 +216,7 @@ export const GlobeView: React.FC = () => {
     setOverlays((old) => {
       // Keep what the visitor switched on by hand where the new map can show it.
       const defaults = overlaysFor(next);
-      const own: OverlayId[] = ['kurdistan', 'fires', 'night', 'grid', 'crosshair'];
+      const own: OverlayId[] = ['kurdistan', 'fires', 'orbits', 'night', 'grid', 'crosshair'];
       const kept = own.filter((id) => old.has(id) && OVERLAYS.find((o) => o.id === id)?.on(next));
       return new Set([...defaults, ...kept]);
     });
@@ -318,6 +318,7 @@ export const GlobeView: React.FC = () => {
           start={start}
           map={map}
           time={time}
+          latest={chosen === null}
           day={day}
           overlays={overlays}
           settings={settings}
