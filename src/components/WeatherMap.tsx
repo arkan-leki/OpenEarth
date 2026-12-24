@@ -295,7 +295,7 @@ const setData = (map: maplibregl.Map, id: string, data: unknown) =>
 
 /** Map zoom from which borders and coasts come in full detail. */
 const NEAR = 6;
-const BORDERS = ['borders', 'borders-near', 'borders-disputed'];
+const BORDERS = ['borders', 'borders-near', 'borders-disputed', 'region'];
 const COASTS = ['coast', 'coast-near'];
 
 /** Sources and vector layers that are always there; effects only fill them or switch them on. */
@@ -333,11 +333,12 @@ function addVectorLayers(map: maplibregl.Map): void {
     for (const id of ['borders', 'coast']) map.setLayerZoomRange(id, 0, NEAR);
   };
   map.on('sourcedata', swap);
-  // A wide dark line under a bright one, so that it shows on every map.
-  geojson('kurdistan', dataUrl('kurdistan_region.geojson'));
-  const outline = ['==', ['get', 'kind'], 'line'];
-  layer({ id: 'kurdistan-under', type: 'line', source: 'kurdistan', filter: outline, layout: { 'line-join': 'round' }, paint: { 'line-color': '#14202b', 'line-width': 4.4, 'line-opacity': 0.45 } });
-  layer({ id: 'kurdistan', type: 'line', source: 'kurdistan', filter: outline, layout: { 'line-join': 'round' }, paint: { 'line-color': '#ffc928', 'line-width': 2 } });
+  // The one border inside a country: Iraq's constitution names the Kurdistan Region as a federal region.
+  geojson('region', dataUrl('kurdistan_region.geojson'));
+  layer({
+    id: 'region', type: 'line', source: 'region', minzoom: 3, filter: ['==', ['get', 'kind'], 'line'], layout: { 'line-join': 'round' },
+    paint: { 'line-color': '#fff', 'line-width': 1.2, 'line-opacity': 0.65, 'line-dasharray': [4, 2.5] }
+  });
   geojson('grid');
   layer({ id: 'grid', type: 'line', source: 'grid', paint: { 'line-color': '#fff', 'line-width': 0.6, 'line-opacity': 0.4 } });
   layer({ id: 'grid-names', type: 'symbol', source: 'grid', layout: text({ 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-size': 10, 'symbol-spacing': 420 }), paint: TEXT });
@@ -354,9 +355,9 @@ function addVectorLayers(map: maplibregl.Map): void {
     paint: { ...TEXT, 'text-color': 'rgba(255,255,255,0.82)' }
   });
   layer({
-    id: 'kurdistan-name', type: 'symbol', source: 'kurdistan', minzoom: 3, maxzoom: 7, filter: ['==', ['get', 'kind'], 'name'],
-    layout: text({ 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 15, 'text-allow-overlap': true }),
-    paint: { ...TEXT, 'text-color': '#ffd75e' }
+    id: 'region-name', type: 'symbol', source: 'region', minzoom: 4.5, maxzoom: 8, filter: ['==', ['get', 'kind'], 'name'],
+    layout: text({ 'text-field': ['get', 'name'], 'text-size': 11, 'text-max-width': 9, 'text-padding': 6 }),
+    paint: { ...TEXT, 'text-color': 'rgba(255,255,255,0.82)' }
   });
   map.addImage('dot', drawDot(), { pixelRatio: 2 });
   geojson('cities');
@@ -631,7 +632,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
   useEffect(() => {
     if (!map) return;
     const own = nameIn(mapLang(settings.lang));
-    map.setLayoutProperty('kurdistan-name', 'text-field', own);
+    map.setLayoutProperty('region-name', 'text-field', own);
     map.setLayoutProperty('countries', 'text-field', settings.lang === 'tr' ? own : ['upcase', own]); // Turkish has two capital I's
     // Arabic letters are joined: no spaces between them.
     map.setLayoutProperty('countries', 'text-letter-spacing', isRtl(settings.lang) ? 0 : 0.12);
@@ -908,8 +909,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
     for (const id of ['cities', 'countries']) map.setLayoutProperty(id, 'visibility', visible(labels && !(id === 'cities' && showValues)));
     map.setLayoutProperty('values', 'visibility', visible(showValues));
     for (const id of [...COASTS, ...BORDERS]) map.setLayoutProperty(id, 'visibility', visible(overlays.has('borders')));
-    for (const id of ['kurdistan', 'kurdistan-under']) map.setLayoutProperty(id, 'visibility', visible(overlays.has('kurdistan')));
-    map.setLayoutProperty('kurdistan-name', 'visibility', visible(overlays.has('kurdistan') && labels));
+    map.setLayoutProperty('region-name', 'visibility', visible(overlays.has('borders') && labels));
     setData(map, 'grid', overlays.has('grid') ? coordinateGrid() : collection([]));
   }, [map, labels, showValues, overlays]);
 

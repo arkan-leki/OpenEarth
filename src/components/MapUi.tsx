@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Check, ChevronDown, ChevronUp, CloudRain, Crosshair, Droplets, Flame, Snowflake, Gauge, Grid3x3, Info, Layers, LocateFixed, LucideIcon,
-  MapPin, MapPinned, Menu, Minus, Moon, Orbit, Pause, Play, Plus, Radar, Ruler, Satellite, Search, Settings as Gear, SkipForward, Spline, SquareDashed,
+  MapPin, Menu, Minus, Moon, Orbit, Pause, Play, Plus, Radar, Ruler, Satellite, Search, Settings as Gear, SkipForward, Spline, SquareDashed,
   Cloudy, Eye, Plane, Star, Tag, Thermometer, Tornado, Wind, X
 } from 'lucide-react';
 import { AirQuality, airStep, loadAirQuality } from '../services/airQuality';
@@ -195,7 +195,6 @@ export const OVERLAYS: Overlay[] = [
   { id: 'labels', label: 'Labels', key: 'L', icon: Tag, on: always },
   { id: 'values', label: 'City Values', key: 'E', icon: Thermometer, on: (m) => m !== 'hd' },
   { id: 'borders', label: 'Border Lines', key: 'B', icon: Minus, on: always },
-  { id: 'kurdistan', label: 'Kurdistan Region of Iraq', key: 'K', icon: MapPinned, on: always },
   { id: 'orbits', label: 'Satellite Orbits', key: 'O', icon: Orbit, on: always },
   { id: 'night', label: 'Night Boundary', key: 'N', icon: Moon, on: (m) => m !== 'hd' },
   { id: 'grid', label: 'Coordinate Grid', key: 'G', icon: Grid3x3, on: always },
@@ -326,7 +325,7 @@ const ABOUT: Array<[string, string]> = [
   ['Tropical Systems', 'shows hurricanes, typhoons and cyclones with their path: solid where they have been, dashed where they are forecast. The pale area is where the centre may go. The coloured rings are winds above 63, 93 and 119 km/h. Tap one for its strength and forecast. The data are the advisories of the US National Hurricane Center and the Joint Typhoon Warning Center, passed on by GDACS every 6 to 12 hours; between them the position is estimated. Follow your own authorities for warnings.'],
   ['Visibility and Fog', 'is for drivers and boats. Coloured planes show how far one can see at airports, measured within the last hour or so. Purple areas are where the Canadian model expects fog; at sea it is often the only guide. It misses more than half of all fog, so no purple does not mean no fog. It is not a safety service: follow road signs and marine warnings.'],
   ['Saved Places', 'are kept in this browser only. With alerts on, you hear of rain up to 6 hours ahead, and of heavy rain or snow, thunderstorms, strong wind and passing cyclones, while OpenEarth is open.'],
-  ['Kurdistan Region of Iraq', 'shows roughly the area that Article 143 of the Iraqi constitution recognises: what the regional government administered on 19 March 2003. No official map of that line exists. Switch it on under Map Overlays.']
+  ['Kurdistan Region of Iraq', 'has its border drawn as a dashed line, one of the Border Lines. It shows roughly the area that Article 143 of the Iraqi constitution recognises: what the regional government administered on 19 March 2003. No official map of that line exists.']
 ];
 export const AboutPanel: React.FC = () => (
   <Side title="About OpenEarth">
@@ -361,7 +360,7 @@ export const SearchPanel: React.FC<{ lang: Lang; onPick: (hit: Hit) => void }> =
       try {
         const [own, places, storms] = await Promise.all([
           searchCities(query, lang).catch(() => []),
-          fetch(`https://geocoding-api.open-meteo.com/v1/search?count=7&language=${lang}&name=${encodeURIComponent(query)}`, { signal: abort.signal }).then((r) => r.json()),
+          fetch(`https://geocoding-api.open-meteo.com/v1/search?count=7&language=${lang === 'ckb' ? 'en' : lang}&name=${encodeURIComponent(query)}`, { signal: abort.signal }).then((r) => r.json()),
           loadStorms().catch((): Storm[] => [])
         ]);
         type Found = { name: string; admin1?: string; country?: string; longitude: number; latitude: number };

@@ -1,7 +1,7 @@
 # OpenEarth
 
 A live weather map of the whole world, in the browser. Satellite pictures, radar, rain,
-wind and temperature on one map, in 14 languages. No account, no API key and no server of
+wind and temperature on one map, in 16 languages. No account, no API key and no server of
 its own.
 
 **[Open the map](https://arkan-leki.github.io/OpenEarth/)**
@@ -24,7 +24,7 @@ The globe with rain, lying snow (cyan), fires (red), pressure lines, wind and sa
 | **Wind** | **Temperature** |
 | ![Wind speed and moving streaks over the North Atlantic](docs/screenshots/wind.jpg) | ![Temperature over Europe, Africa and Asia](docs/screenshots/temperature.jpg) |
 
-Menus and place names in 14 languages, here Japanese:
+Menus and place names in 16 languages, here Japanese:
 
 ![Live satellite map of Asia with Japanese menus and city names](docs/screenshots/languages.jpg)
 
@@ -76,21 +76,21 @@ humidity, dew point and wet bulb.
 | --- | --- | --- | --- |
 | R | Rain | E | City values |
 | T | Cloud types, fog, dust | B | Border lines |
-| W | Wind animation | K | Kurdistan Region of Iraq |
-| I | Pressure lines | N | Night boundary |
-| F | Active fires | G | Coordinate grid |
-| S | Tropical systems | C | Crosshair |
-| L | Labels | O | Satellite orbits |
+| W | Wind animation | N | Night boundary |
+| I | Pressure lines | G | Coordinate grid |
+| F | Active fires | C | Crosshair |
+| S | Tropical systems | O | Satellite orbits |
+| L | Labels | A | Airports |
 | H | Snow on the ground | Space | Play or pause |
-| V | Visibility and fog | A | Airports |
+| V | Visibility and fog | | |
 
 Some overlays exist only on some maps.
 
 ### Languages
 
 English is the default. Settings also has Arabic, German, Spanish, French, Hindi, Italian, Japanese,
-Korean, Dutch, Portuguese, Russian, Turkish and Chinese. Arabic has right-to-left panels. In Hindi the
-names on the map stay English, because the map engine cannot join Hindi letters.
+Korean, Dutch, Portuguese, Russian, Turkish, Chinese, Persian and Kurdish (Sorani). Arabic, Persian and
+Kurdish have right-to-left panels. In Hindi the names on the map stay English, because the map engine cannot join Hindi letters.
 
 Each language is one file in [`src/lang`](src/lang), downloaded when it is chosen. The translations have not
 been checked by native speakers; corrections are welcome.
@@ -159,7 +159,7 @@ radar pictures are sorted into rain, cloud, fog and dust in background workers.
   the last hour or so; elsewhere the map says "Fog possible" and still misses about a third.
 - The purple fog areas are a forecast. In a test on one evening they missed more than half of the airports with
   fog, so no purple does not mean no fog.
-- The Kurdistan Region of Iraq overlay (K, off by default) is approximate. It follows Article 143 of the
+- The dashed border of the Kurdistan Region of Iraq is approximate. It follows Article 143 of the
   [Iraqi constitution](https://www.constituteproject.org/constitution/Iraq_2005), which keeps the area the regional
   government administered on 19 March 2003. No official map of that line exists.
 - When one of the public services is down, the maps that use it stop updating.

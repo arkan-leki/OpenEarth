@@ -1,7 +1,8 @@
 /** The languages of the app. English texts are the keys, so a missing translation shows in English. */
 export const LANGS = [
   ['en', 'English'], ['ar', 'العربية'], ['de', 'Deutsch'], ['es', 'español'], ['fr', 'français'], ['hi', 'हिंदी'], ['it', 'italiano'],
-  ['ja', '日本語'], ['ko', '한국어'], ['nl', 'nederlands'], ['pt', 'português'], ['ru', 'русский'], ['tr', 'türkçe'], ['zh', '中文']
+  ['ja', '日本語'], ['ko', '한국어'], ['nl', 'nederlands'], ['pt', 'português'], ['ru', 'русский'], ['tr', 'türkçe'], ['zh', '中文'],
+  ['fa', 'فارسی'], ['ckb', 'کوردی']
 ] as const satisfies ReadonlyArray<readonly [string, string]>;
 export type Lang = (typeof LANGS)[number][0];
 export const isLang = (value: unknown): value is Lang => LANGS.some(([id]) => id === value);
@@ -28,15 +29,26 @@ export function setLang(next: Lang): void {
 export const t = (text: string): string => packs.get(lang)?.words[text] ?? text;
 export const aboutText = (n: number, english: string): string => packs.get(lang)?.about[n] ?? english;
 export const cityIn = (of: Lang, name: string, lat: number): string | undefined => packs.get(of)?.cities[`${name},${Math.round(lat)}`];
-export const isRtl = (of: Lang): boolean => of === 'ar';
+export const isRtl = (of: Lang): boolean => of === 'ar' || of === 'fa' || of === 'ckb';
 export const direction = (): 'rtl' | 'ltr' => (isRtl(lang) ? 'rtl' : 'ltr');
 /** The map engine cannot join Hindi letters, so names on the map stay English there. */
 export const mapLang = (of: Lang): Lang => (of === 'hi' ? 'en' : of);
 
 // Iraq's Arabic month names are the ones used in the region. All dates keep the digits 0 to 9.
-const LOCALE: Partial<Record<Lang, string>> = { en: 'en-GB', ar: 'ar-IQ-u-nu-latn', hi: 'hi-IN-u-nu-latn', pt: 'pt-BR', zh: 'zh-CN' };
+const LOCALE: Partial<Record<Lang, string>> = { en: 'en-GB', ar: 'ar-IQ-u-nu-latn', fa: 'fa-IR-u-ca-gregory-nu-latn', hi: 'hi-IN-u-nu-latn', pt: 'pt-BR', zh: 'zh-CN' };
 const dateText = (date: Date, options: Intl.DateTimeFormatOptions, of: Lang = lang) => date.toLocaleDateString(LOCALE[of] ?? of, options);
-const length = () => (lang === 'ar' ? 'long' : 'short');
-export const monthText = (date: Date, zone?: string): string => dateText(date, { month: length(), timeZone: zone });
-export const dayMonthText = (date: Date, zone?: string): string => dateText(date, { day: 'numeric', month: length(), timeZone: zone });
-export const weekdayText = (date: Date, zone?: string, of: Lang = lang): string => dateText(date, { weekday: of === 'ar' ? 'long' : 'short', timeZone: zone }, of);
+const length = (of: Lang) => (isRtl(of) ? 'long' : 'short');
+// Browsers do not know Kurdish dates.
+const MONTHS = [
+  'کانوونی دووەم', 'شوبات', 'ئازار', 'نیسان', 'ئایار', 'حوزەیران', 'تەممووز', 'ئاب', 'ئەیلوول', 'تشرینی یەکەم', 'تشرینی دووەم', 'کانوونی یەکەم'
+];
+const DAYS: Record<string, string> = {
+  Sun: 'یەکشەممە', Mon: 'دووشەممە', Tue: 'سێشەممە', Wed: 'چوارشەممە', Thu: 'پێنجشەممە', Fri: 'هەینی', Sat: 'شەممە'
+};
+const english = (date: Date, options: Intl.DateTimeFormatOptions) => date.toLocaleDateString('en-US', options);
+export const monthText = (date: Date, zone?: string): string =>
+  lang === 'ckb' ? MONTHS[Number(english(date, { month: 'numeric', timeZone: zone })) - 1] : dateText(date, { month: length(lang), timeZone: zone });
+export const dayMonthText = (date: Date, zone?: string): string =>
+  lang === 'ckb' ? `${english(date, { day: 'numeric', timeZone: zone })} ${monthText(date, zone)}` : dateText(date, { day: 'numeric', month: length(lang), timeZone: zone });
+export const weekdayText = (date: Date, zone?: string, of: Lang = lang): string =>
+  of === 'ckb' ? DAYS[english(date, { weekday: 'short', timeZone: zone })] : dateText(date, { weekday: length(of), timeZone: zone }, of);
