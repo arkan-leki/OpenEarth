@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Check, ChevronDown, ChevronUp, CloudRain, Crosshair, Droplets, Flame, Snowflake, Gauge, Grid3x3, Info, Layers, LocateFixed, LucideIcon,
   MapPin, MapPinned, Menu, Minus, Moon, Orbit, Pause, Play, Plus, Radar, Ruler, Satellite, Search, Settings as Gear, SkipForward, Spline, SquareDashed,
-  Cloudy, Star, Tag, Thermometer, Tornado, Wind, X
+  Cloudy, Eye, Plane, Star, Tag, Thermometer, Tornado, Wind, X
 } from 'lucide-react';
 import { AirQuality, airStep, loadAirQuality } from '../services/airQuality';
 import { FIELDS, gradientOf } from '../services/forecast';
@@ -11,6 +11,7 @@ import { KINDS } from '../services/radarClassify';
 import { RAIN_GRADIENT, RAIN_TICKS, SNOW_GRADIENT } from '../services/rainTiles';
 import { Lang, LANGS, direction, t, weekdayText } from '../services/i18n';
 import { Place, cityName, searchCities } from '../services/places';
+import { SIGHT } from '../services/sight';
 import { Storm, loadStorms, stormAt, strengthOf } from '../services/storms';
 import type { Measuring } from './WeatherMap';
 
@@ -188,6 +189,8 @@ export const OVERLAYS: Overlay[] = [
   { id: 'isobars', label: 'Pressure Lines', key: 'I', icon: Spline, on: (m) => m !== 'hd' },
   { id: 'fires', label: 'Active Fires', key: 'F', icon: Flame, on: (m) => !isForecast(m) },
   { id: 'snow', label: 'Snow on the Ground', key: 'H', icon: Snowflake, on: (m) => m === 'live' || m === 'hd' },
+  { id: 'sight', label: 'Visibility and Fog', key: 'V', icon: Eye, on: (m) => m !== 'hd' },
+  { id: 'airports', label: 'Airports', key: 'A', icon: Plane, on: always },
   { id: 'storms', label: 'Tropical Systems', key: 'S', icon: Tornado, on: always },
   { id: 'labels', label: 'Labels', key: 'L', icon: Tag, on: always },
   { id: 'values', label: 'City Values', key: 'E', icon: Thermometer, on: (m) => m !== 'hd' },
@@ -227,6 +230,18 @@ export const OverlaysPanel: React.FC<{ map: MapId; on: ReadonlySet<OverlayId>; o
         <span className="flex-1 text-start">{t(o.label)}</span>
         <kbd className="hidden sm:flex w-5 h-5 items-center justify-center rounded border border-white/30 text-[11px] font-sans">{o.key}</kbd>
       </button>
+      {o.id === 'sight' && on.has('sight') && (
+        <div className="px-2 pb-2 ps-10 text-[12px] leading-snug text-white/75">
+          <p className="mb-1">{t('How far you can see now, measured at airports. Zoom in for more.')}</p>
+          {SIGHT.map((s, n) => (
+            <p key={s.id} className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: s.colour }} />
+              <bdi dir="ltr" className="tabular-nums">{['< 200 m', '200 m – 1 km', '1 – 4 km', '4 – 9 km', '> 9 km'][n]}</bdi>
+            </p>
+          ))}
+          <p className="mt-1 flex items-center gap-2"><span className="w-2.5 h-2.5 bg-[#8b4dff]/70" />{t('Fog in the forecast, under 1 km')}</p>
+        </div>
+      )}
       {o.id === 'storms' && on.has('storms') && storms && (
         <div className="ms-9 mb-1 flex flex-wrap gap-1">
           {storms.filter((s) => s.active).map((s) => (
@@ -295,6 +310,7 @@ const ABOUT: Record<Lang, Array<[string, string]>> = {
     ['Satellite Orbits', 'shows the nine satellites these maps are made from, and the space station (ISS) in yellow, above the place where each one is. Six stay near one spot, with the small loop of their last 24 hours; the others circle the Earth, with their path ahead as a line. Tap one for its job, height and speed. The ISS also has live video from NASA, played by YouTube. Switch it on under Map Overlays.'],
     ['Snow on the Ground', "colours lying snow bright cyan on the satellite maps, so that what stays white is cloud. It needs daylight: at night it shows the snow of the last daylight. Europe, Africa and the Middle East are seen every 10 minutes, India and Central Asia every 15, and the rest of the world every 3 hours, where some ice cloud can still pass for snow. HD uses NASA's snow map of the same day. Snow under cloud cannot be seen. Switch it on under Map Overlays."],
     ['Tropical Systems', 'shows hurricanes, typhoons and cyclones with their path: solid where they have been, dashed where they are forecast. The pale area is where the centre may go. The coloured rings are winds above 63, 93 and 119 km/h. Tap one for its strength and forecast. The data are the advisories of the US National Hurricane Center and the Joint Typhoon Warning Center, passed on by GDACS every 6 to 12 hours; between them the position is estimated. Follow your own authorities for warnings.'],
+    ['Visibility and Fog', 'is for drivers and boats. Coloured planes show how far one can see at airports, measured within the last hour or so. Purple areas are where the Canadian model expects fog; at sea it is often the only guide. It misses more than half of all fog, so no purple does not mean no fog. It is not a safety service: follow road signs and marine warnings.'],
     ['Saved Places', 'are kept in this browser only. With alerts on, you hear of rain up to 6 hours ahead, and of heavy rain or snow, thunderstorms, strong wind and passing cyclones, while OpenEarth is open.'],
     ['Kurdistan Border', 'is approximate. It follows the edges of provinces and districts; no official border exists. Switch it on under Map Overlays.']
   ],
@@ -307,6 +323,7 @@ const ABOUT: Record<Lang, Array<[string, string]>> = {
     ['خولگەی مانگە دەستکردەکان', 'ئەو نۆ مانگە دەستکردە پیشان دەدات کە ئەم نەخشانەیان لێ دروست دەکرێت، لەگەڵ وێستگەی ئاسمانی (ISS) بە زەرد، لەسەر ئەو شوێنەی هەریەکەیان لێیە. شەشیان لە نزیک یەک شوێن دەمێننەوە و هێڵێکی بچووک ٢٤ کاتژمێری ڕابردوویان پیشان دەدات؛ ئەوانی تر بەدەوری زەویدا دەسوڕێنەوە و ڕێگاکەیان بە هێڵ دیارە. کرتە لە یەکێکیان بکە بۆ بینینی کار و بەرزی و خێراییەکەی. ISS ڤیدیۆی ڕاستەوخۆی ناسای هەیە، لە ڕێگەی یوتیوبەوە. لە چینەکانی نەخشە کارای بکە.'],
     ['بەفری سەر زەوی', 'لەسەر نەخشەکانی مانگی دەستکرد بەفری سەر زەوی بە شینی مەیلەو سەوز (فیرۆزەیی) ڕەنگ دەکات، بۆیە ئەوەی بە سپی دەمێنێتەوە هەورە. پێویستی بە ڕووناکی ڕۆژە: بە شەو بەفری دوایین ڕووناکی ڕۆژ پیشان دەدات. ئەوروپا و ئەفریقا و ڕۆژهەڵاتی ناوەڕاست هەر ١٠ خولەک، هیندستان و ئاسیای ناوەڕاست هەر ١٥ خولەک، و شوێنەکانی تر هەر ٣ کاتژمێر دەبینرێن، لەوێ هەندێک هەوری سەهۆڵین لەوانەیە وەک بەفر دەربکەوێت. بەفری ژێر هەور نابینرێت. لە چینەکانی نەخشە دەتوانیت پێی بکەیت.'],
     ['گەردەلوولەکان', 'ڕێگای گەردەلوولەکان پیشان دەدات: هێڵی پڕ بۆ ئەو شوێنانەی پێیدا ڕۆیشتوون، هێڵی پچڕپچڕ بۆ پێشبینی. ناوچە کاڵەکە ئەو شوێنەیە کە ناوەندەکەی دەکرێت بۆی بچێت. بازنە ڕەنگاوڕەنگەکان بای زیاتر لە ٦٣ و ٩٣ و ١١٩ کم/کاتژمێرن. کرتە لە یەکێکیان بکە بۆ بینینی هێز و پێشبینییەکەی. داتاکان لە NHC و JTWCی ئەمریکاوەن، لە ڕێگەی GDACS، هەر ٦ بۆ ١٢ کاتژمێر. بۆ ئاگاداری فەرمی گوێ لە دەسەڵاتی ناوچەکەت بگرە.'],
+    ['بینین و تەم', 'بۆ شۆفێر و کەشتییە. فڕۆکە ڕەنگاوڕەنگەکان پیشان دەدەن لە فڕۆکەخانەکان تا چەند دوور دەبینرێت، لە نزیکەی کاتژمێری ڕابردوودا پێوراوە. ناوچە مۆرەکان ئەو شوێنانەن کە مۆدێلی کەنەدی پێشبینی تەم دەکات. زیاتر لە نیوەی تەمەکان نابینێت، بۆیە نەبوونی مۆر واتای نەبوونی تەم نییە. گوێ لە هێماکانی ڕێگا و ئاگاداری دەریایی بگرە.'],
     ['شوێنە پاشەکەوتکراوەکان', 'تەنیا لەم وێبگەڕەدا هەڵدەگیرێن. ئەگەر ئاگادارکردنەوە کارا بێت، تا ٦ کاتژمێر پێشتر لە باران، و لە بارانی بەهێز و بەفری زۆر و هەورەتریشقە و بای بەهێز و گەردەلوول ئاگادار دەکرێیتەوە، تا OpenEarth کراوە بێت.'],
     ['سنووری کوردستان', 'نزیکەییە. بە پێی لێواری پارێزگا و قەزاکانە؛ سنوورێکی فەرمی نییە. لە چینەکانی نەخشە دەتوانیت پێی بکەیت.']
   ],
@@ -319,6 +336,7 @@ const ABOUT: Record<Lang, Array<[string, string]>> = {
     ['مدارات الأقمار الصناعية', 'تعرض الأقمار الصناعية التسعة التي صُنعت منها هذه الخرائط، ومحطة الفضاء (ISS) بالأصفر، فوق المكان الذي يوجد فيه كل منها. ستة تبقى قرب نقطة واحدة ويظهر مسارها الصغير في آخر 24 ساعة، والبقية تدور حول الأرض ويظهر مسارها كخط. انقر على أحدها لمعرفة عمله وارتفاعه وسرعته. ولمحطة الفضاء بث مباشر من ناسا عبر يوتيوب. فعّلها من طبقات الخريطة.'],
     ['الثلج على الأرض', 'يلوّن الثلج المتراكم بالفيروزي على خرائط الأقمار الصناعية، فما يبقى أبيض هو سحاب. يحتاج إلى ضوء النهار: في الليل يعرض ثلج آخر ضوء نهار. تُرصد أوروبا وأفريقيا والشرق الأوسط كل 10 دقائق، والهند وآسيا الوسطى كل 15 دقيقة، وبقية العالم كل 3 ساعات، وهناك قد يبدو بعض السحاب الجليدي كالثلج. لا يمكن رؤية الثلج تحت السحاب. فعّله من طبقات الخريطة.'],
     ['الأعاصير المدارية', 'تعرض مسار الأعاصير: خط متصل لما مرّت به، ومتقطع للمتوقع. المنطقة الباهتة هي حيث قد يتجه المركز. والحلقات الملونة رياح تزيد على 63 و93 و119 كم/س. انقر على أحدها لمعرفة قوته وتوقعاته. البيانات من نشرات NHC وJTWC الأمريكيتين عبر GDACS كل 6 إلى 12 ساعة. اتبع تحذيرات السلطات في بلدك.'],
+    ['الرؤية والضباب', 'للسائقين والقوارب. تُظهر الطائرات الملونة مدى الرؤية في المطارات كما قيس خلال الساعة الأخيرة تقريبًا. والمناطق البنفسجية هي حيث يتوقع النموذج الكندي ضبابًا. وهو يفوّت أكثر من نصف حالات الضباب، فغياب اللون لا يعني غياب الضباب. اتبع إشارات الطريق والتحذيرات البحرية.'],
     ['الأماكن المحفوظة', 'تُحفظ في هذا المتصفح فقط. عند تفعيل التنبيهات تصلك أخبار المطر قبل 6 ساعات، والأمطار والثلوج الغزيرة والعواصف الرعدية والرياح القوية والأعاصير القريبة، ما دام OpenEarth مفتوحًا.'],
     ['حدود كردستان', 'تقريبية. تتبع حواف المحافظات والأقضية، ولا توجد حدود رسمية. يمكنك إظهارها من طبقات الخريطة.']
   ]
@@ -327,7 +345,7 @@ export const AboutPanel: React.FC<{ lang: Lang }> = ({ lang }) => (
   <Side title="About OpenEarth">
     <div className="px-2 pb-2 text-[13px] leading-relaxed text-white/85 space-y-2.5">
       {ABOUT[lang].map(([name, text]) => <p key={name}><b>{name}</b> {text}</p>)}
-      <p dir="ltr" className="text-white/60">Data: EUMETSAT, NASA GIBS, NOAA, JMA, Environment and Climate Change Canada, ECMWF, Copernicus Atmosphere Monitoring Service (CAMS), RainViewer, Open-Meteo, airport reports from Iowa State University (IEM), GDACS. Map: Esri, Maxar, Natural Earth, © OpenStreetMap contributors (OpenMapTiles, OpenFreeMap). Place names: Wikidata. Districts of Iraq and Syria: OCHA (CC BY 3.0 IGO).</p>
+      <p dir="ltr" className="text-white/60">Data: EUMETSAT, NASA GIBS, NOAA, JMA, Environment and Climate Change Canada, ECMWF, Copernicus Atmosphere Monitoring Service (CAMS), RainViewer, Open-Meteo, airport reports from Iowa State University (IEM), airports from OurAirports, GDACS. Map: Esri, Maxar, Natural Earth, © OpenStreetMap contributors (OpenMapTiles, OpenFreeMap). Place names: Wikidata. Districts of Iraq and Syria: OCHA (CC BY 3.0 IGO).</p>
     </div>
   </Side>
 );

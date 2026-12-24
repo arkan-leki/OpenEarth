@@ -5,12 +5,14 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 // time breaks it, and borders and names vanish from the built site only.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { forecastTiles, loadField, loadWorld, measuredRain, modelRain, registerFields } from '../services/fields';
-import { FIELDS, Field, FieldId, boxFor, boxServes, colourOf } from '../services/forecast';
+import { FIELDS, Field, FieldId, boxFor, boxServes, colourOf, fogTiles } from '../services/forecast';
 import { isobars } from '../services/isobars';
 import { LayerSlot } from '../services/layerSlot';
 import { LonLat, areaKm2, collection, coordinateGrid, feature, greatCircle, nightBoundary, pathKm } from '../services/mapFeatures';
 import { MapId, OverlayId, Settings, View, isForecast, unitOf, valueText } from '../services/maps';
+import { Airport, Report, airportList, reportsOf } from '../services/airports';
 import { Answer, Condition, conditionAt } from '../services/conditions';
+import { FAR, SIGHT, sightStep, sightText } from '../services/sight';
 import { KINDS, darkness } from '../services/radarClassify';
 import { RADAR_BOUNDS, RADAR_MAX_ZOOM, RadarLayer, isSharp, prepareCover, prepareLive, radarTileUrl, registerRadarTiles } from '../services/radarTiles';
 import { rainReady, rainSourceAt, RainSource } from '../services/rainTiles';
@@ -57,6 +59,7 @@ interface Props {
   onPlace: (place: Place) => void;
   stormList: Storm[];
   onStorm: (id: string) => void;
+  onAirport: (airport: Airport) => void;
   /** Someone wants to see the live video from the space station. */
   onVideo: () => void;
   onMeasure: (text: string, points: number) => void;
@@ -114,6 +117,25 @@ function drawSatellite(): ImageData {
     ctx.fillRect(x, y, w, h);
   }
   return ctx.getImageData(0, 0, 52, 52);
+}
+
+/** A small plane on a disc in the colour of how far one can see there. */
+function drawAirport(colour: string): ImageData {
+  const c = document.createElement('canvas');
+  c.width = c.height = 40;
+  const ctx = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
+  ctx.translate(20, 20);
+  ctx.beginPath();
+  ctx.arc(0, 0, 17, 0, Math.PI * 2);
+  ctx.fillStyle = colour;
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#0a141e';
+  ctx.stroke();
+  ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = '#0a141e';
+  ctx.fill(new Path2D('M0-13C1.6-13 2-11 2-9V-4L12 3V6L2 3V8L5 10.500V12.500L0 11L-5 12.500V10.500L-2 8V3L-12 6V3L-2-4V-9C-2-11-1.600-13 0-13Z'));
+  return ctx.getImageData(0, 0, 40, 40);
 }
 
 /** The usual sign of a tropical storm, turning the way it does on its half of the Earth. */
@@ -183,18 +205,22 @@ const CONDITION: Record<Condition, string> = { snow: 'Snow', rain: 'Rain', dust:
 function conditionLabel(answer: Answer | null, { lang, utc, hour12 }: Settings): HTMLElement[] {
   if (!answer) return [labelLine(tr('No information here'), '')];
   const rtl = isRtl(lang);
-  const { is, rate, seen, unsure, from, airport, at } = answer;
+  const { is, rate, seen, unsure, from, airport, at, sight } = answer;
   const kind = seen && KINDS.find((k) => k.id === seen.kind)?.label;
   const details = [
     rate !== undefined && `\u2066${rate.toFixed(1)} mm/h\u2069`,
     kind && tr(kind),
     seen?.metres && `${tr('top about')} \u2066${(seen.metres / 1000).toFixed(1)} km\u2069`,
-    airport ? `${tr('airport')} \u2066${airport.id}, ${Math.round(airport.km)} km\u2069` : tr(from),
+    airport && from === 'airport' ? `${tr('airport')} \u2066${airport.id}, ${Math.round(airport.km)} km\u2069` : tr(from),
     at && `\u2066${new Date(at).toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit', hour12, timeZone: utc ? 'UTC' : undefined })}\u2069`
   ].filter(Boolean);
   return [
     labelLine(tr(unsure ? (is === 'dust' ? 'Dust possible' : 'Fog possible') : CONDITION[is]), 'font-size:15px'),
-    labelLine(details.join(rtl ? '، ' : ', '), 'font-weight:500;font-size:12px;opacity:.72')
+    labelLine(details.join(rtl ? '، ' : ', '), 'font-weight:500;font-size:12px;opacity:.72'),
+    ...(sight ? [
+      labelLine(`${tr('You can see')} \u2066${sightText(sight.metres).replace(/^(?=\d)/, sight.measured ? '' : sight.metres <= 1_000 ? '< ' : '~ ')}\u2069`, `margin-top:4px;font-size:13px;color:${sightStep(sight.metres - (sight.measured ? 0 : 1)).colour}`),
+      labelLine(sight.measured && airport ? `${tr('measured at')} \u2066${airport.id}, ${Math.round(airport.km)} km\u2069` : tr('rough estimate'), 'font-weight:500;font-size:11px;opacity:.72')
+    ] : [])
   ];
 }
 
@@ -357,6 +383,16 @@ function addVectorLayers(map: maplibregl.Map): void {
     layout: text({ 'text-field': ['format', ['get', 'kind'], { 'font-scale': 1.7 }, '\n', {}, ['get', 'hpa'], {}], 'text-font': ['Noto Sans Bold'], 'text-size': 11, 'text-allow-overlap': true }),
     paint: { ...TEXT, 'text-halo-color': ['match', ['get', 'kind'], 'H', '#a02430', '#24549c'] }
   });
+  for (const [id, colour] of [['none', '#c9d3dd'], ...SIGHT.map((s) => [s.id, s.colour])]) map.addImage(`airport-${id}`, drawAirport(colour), { pixelRatio: 2 });
+  geojson('airports');
+  layer({
+    id: 'airports', type: 'symbol', source: 'airports',
+    layout: text({
+      'icon-image': ['concat', 'airport-', ['get', 'step']], 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 11,
+      'text-anchor': 'left', 'text-offset': [1.1, 0], 'text-justify': 'left', 'symbol-sort-key': ['get', 'order'], 'icon-padding': 1, 'text-padding': 1
+    }),
+    paint: TEXT
+  });
   geojson('storm-lines');
   const kind = (...of: string[]) => ['in', ['get', 'kind'], ['literal', of]];
   layer({ id: 'storm-cone', type: 'fill', source: 'storm-lines', filter: kind('cone'), paint: { 'fill-color': '#fff', 'fill-opacity': 0.16 } });
@@ -478,7 +514,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
   const [moved, setMoved] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [cities, setCities] = useState<City[]>([]);
-  const slots = useRef<Record<'ground' | 'night' | 'shade' | 'cover' | 'beyond' | 'weather' | 'rain' | 'modelRain' | 'snow' | 'fires', LayerSlot> | null>(null);
+  const slots = useRef<Record<'ground' | 'night' | 'shade' | 'cover' | 'beyond' | 'weather' | 'rain' | 'modelRain' | 'snow' | 'fog' | 'fires', LayerSlot> | null>(null);
   const points = useRef<LonLat[]>([]);
   /** The satellite whose details are open. */
   const [picked, setPicked] = useState<number | null>(null);
@@ -550,6 +586,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
         snow: new LayerSlot(m, 'snow', 'above-shade'),
         modelRain: new LayerSlot(m, 'model-rain', 'above-rain'),
         rain: new LayerSlot(m, 'rain', 'above-rain'),
+        fog: new LayerSlot(m, 'fog', 'above-fires'),
         fires: new LayerSlot(m, 'fires', 'above-fires')
       };
       report();
@@ -784,6 +821,57 @@ export const WeatherMap: React.FC<Props> = (props) => {
     slots.current?.fires.show(fires ? firesDay : null, raster(url, 512, 9));
   }, [map, fires, firesDay]);
 
+  // ---- How far one can see: fog areas of the forecast, and what airports measure ---------------
+  const sight = overlays.has('sight') && mode !== 'hd';
+  const fogHour = sight ? hourOf(time) : null;
+  useEffect(() => {
+    slots.current?.fog.show(fogHour === null ? null : String(fogHour), fogHour === null ? undefined : raster(fogTiles(fogHour), 256, 5), 0.42);
+  }, [map, fogHour]);
+
+  const airports = overlays.has('airports');
+  // Reports tell of now. Beside a map of another hour the airports stay grey.
+  const reporting = sight && time !== null && Math.abs(Date.now() - time) < 80 * MINUTE;
+  useEffect(() => {
+    if (!map) return;
+    if (!airports && !reporting) {
+      setData(map, 'airports', collection([]));
+      return;
+    }
+    let current = true;
+    const zoom = map.getZoom();
+    const b = map.getBounds();
+    const span = b.getEast() - b.getWest();
+    const inView = ({ lon, lat }: Airport) => lat > b.getSouth() && lat < b.getNorth() && (((lon - b.getWest()) % 360) + 360) % 360 < span;
+    const reports = new Map<string, Report>();
+    airportList().then((all) => {
+      if (!current) return;
+      const here = all.filter(inView);
+      const draw = () => current && setData(map, 'airports', collection(here.flatMap((a) => {
+        const metres = reports.get(a.id)?.sight ?? null;
+        const small = a.rank > (zoom < 4 ? 0 : zoom < 6 ? 1 : 2);
+        // Bad sight shows from far away, also at a small airport.
+        if (metres === null ? !airports || small : small && metres >= 4_000) return [];
+        const label = [airports && a.code, metres !== null && metres < FAR && sightText(metres)].filter(Boolean).join('\n');
+        return [feature('Point', [a.lon, a.lat], { id: a.id, step: metres === null ? 'none' : sightStep(metres).id, label, order: metres !== null && metres < 9_000 ? metres / 9_000 - 1 : a.rank })];
+      })));
+      draw();
+      if (!reporting || zoom < 3) return;
+      // Nearest to the middle first; a few countries at a time are enough, and kind to the service.
+      const c = map.getCenter();
+      const far = (a: Airport) => Math.hypot((((a.lon - c.lng + 540) % 360) - 180) * Math.cos((a.lat * Math.PI) / 180), a.lat - c.lat);
+      const wanted = [...new Set(here.filter((a) => a.network).sort((p, q) => far(p) - far(q)).map((a) => a.network))].slice(0, 10);
+      for (const network of wanted) {
+        reportsOf(network).then((found) => {
+          for (const [id, report] of found) reports.set(id, report);
+          draw();
+        }).catch((err) => console.warn('[airports]', network, err));
+      }
+    }).catch((err) => console.warn('[airports]', err));
+    return () => {
+      current = false;
+    };
+  }, [map, airports, reporting, moved]);
+
   const snowOn = overlays.has('snow') && (mode === 'live' || mode === 'hd');
   // Snow changes slowly: while a loop plays, every three hours will do.
   const snowStep = upcoming.length > 0 ? 180 * MINUTE : 10 * MINUTE;
@@ -911,7 +999,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
     const onClick = async (e: maplibregl.MapMouseEvent) => {
       const asked = ++clicks;
       const { mode: m, time: t, field: f, settings: s } = clickState.current;
-      const [hit] = map.queryRenderedFeatures(e.point, { layers: ['satellites', 'storms', 'storm-points', 'values', 'cities'] });
+      const [hit] = map.queryRenderedFeatures(e.point, { layers: ['satellites', 'storms', 'storm-points', 'airports', 'values', 'cities'] });
       const { lng, lat } = e.lngLat.wrap();
       popup.remove();
       if (hit?.source === 'satellites') {
@@ -921,6 +1009,11 @@ export const WeatherMap: React.FC<Props> = (props) => {
         return;
       }
       setPicked(null);
+      if (hit?.source === 'airports') {
+        const found = (await airportList()).find((a) => a.id === hit.properties.id);
+        if (found) call.current.onAirport(found);
+        return;
+      }
       if (hit?.source === 'storms' || hit?.source === 'storm-lines') {
         call.current.onStorm(String(hit.properties.id));
         return;
@@ -948,7 +1041,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
       }
     };
     const pointer = (e: maplibregl.MapMouseEvent) => {
-      const over = map.queryRenderedFeatures(e.point, { layers: ['satellites', 'storms', 'storm-points', 'values', 'cities'] }).length > 0;
+      const over = map.queryRenderedFeatures(e.point, { layers: ['satellites', 'storms', 'storm-points', 'airports', 'values', 'cities'] }).length > 0;
       map.getCanvas().style.cursor = over ? 'pointer' : '';
     };
     map.on('click', onClick);

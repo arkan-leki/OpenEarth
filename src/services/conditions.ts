@@ -1,8 +1,9 @@
 import { AirportReport, airportReport } from './airports';
-import type { Field } from './forecast';
+import { Field, fogExpected } from './forecast';
 import { seenByMeteosat } from './radarClassify';
 import { Reading, identifyWeather, snowOnGround } from './radarTiles';
 import { rainAt } from './fields';
+import { FAR } from './sight';
 
 /** What it is like at one place, in one word: the answer to a tap on the map. 'white' is snow lying on the ground. */
 export type Condition = 'snow' | 'rain' | 'dust' | 'fog' | 'cloud' | 'clear' | 'white';
@@ -17,6 +18,8 @@ export interface Answer {
   airport?: AirportReport;
   /** When the snow on the ground was seen, in ms. */
   at?: number;
+  /** How far one can see, in metres: measured at the airport, or a rough estimate. Missing when nobody knows. */
+  sight?: { metres: number; measured: boolean };
   /** Who says so, in words the app can translate. */
   from: string;
 }
@@ -29,6 +32,8 @@ export interface ModelSky {
   visibility: number | null;
   cloud: number;
   rain: number;
+  /** The Canadian model, better at fog than the others, expects it here. */
+  fog?: boolean;
 }
 
 const HOUR = 3_600_000;
@@ -68,7 +73,7 @@ export function judgeSky(seen: Reading | null, model: ModelSky | null, airport: 
   if (!airport) {
     const near = seen !== null && seen.metres !== null && seen.metres - (model?.ground ?? 0) <= FOG_TOP;
     const above = near || Boolean(seen?.droplets);
-    const below = model !== null && (model.code === 45 || model.code === 48 || (model.visibility !== null && model.visibility <= 1_000));
+    const below = model !== null && (model.fog || model.code === 45 || model.code === 48 || (model.visibility !== null && model.visibility <= 1_000));
     if (above || below) return { is: 'fog', unsure: !(above && below), from: above && below ? 'satellite and model' : above ? 'satellite' : 'model' };
   }
   if (seen) return seen.kind === 'clear' ? { is: 'clear', from: 'satellite' } : { is: 'cloud', seen, from: 'satellite' };
@@ -83,7 +88,19 @@ const RECENT = 4.5 * HOUR;
  * `drawn` is the rain and cloud on screen on the Rain & Clouds map, so that the answer never
  * disagrees with the picture; the other maps ask the radar.
  */
-export async function conditionAt(lon: number, lat: number, time: number, drawn: Field | null, rainModel: Field | null): Promise<Answer | null> {
+export async function conditionAt(...asked: Parameters<typeof lookAt>): Promise<Answer | null> {
+  const { sky, model, airport } = await lookAt(...asked);
+  if (!sky) return null;
+  // Checked against 300 airports: where fog hid everything beyond 1 km, the model said "over 10 km"
+  // at every second one. So its good news is not passed on, only its bad news.
+  const fog = sky.is === 'fog' ? 1_000 : FAR;
+  const metres = airport ? airport.sight : Math.min(fog, model?.visibility ?? FAR);
+  const known = airport ? metres !== null : (metres as number) < 9_000;
+  return known ? { ...sky, airport: sky.airport ?? airport ?? undefined, sight: { metres: metres as number, measured: Boolean(airport) } } : sky;
+}
+type Seen = { sky: Answer | null; model: ModelSky | null; airport: AirportReport | null };
+
+async function lookAt(lon: number, lat: number, time: number, drawn: Field | null, rainModel: Field | null): Promise<Seen> {
   const past = time <= Date.now();
   const quiet = (what: string) => (err: unknown) => {
     console.warn(`[tap] ${what}`, err);
@@ -91,20 +108,23 @@ export async function conditionAt(lon: number, lat: number, time: number, drawn:
   };
   const soon = <T>(ask: Promise<T>) => Promise.race([ask, new Promise<never>((_, fail) => setTimeout(() => fail(new Error('too slow')), PATIENCE))]);
   const onMap = drawn?.raw(lon, lat);
-  const [wet, seen, model, airport, white] = await Promise.all([
+  const [wet, seen, plain, airport, white, fog] = await Promise.all([
     onMap ? { rate: Math.max(0, onMap[0] * 3600), snow: onMap[1] < 0.75, from: past ? 'satellite and model' : 'model' }
       : past ? rainAt(lon, lat, time, rainModel).catch(quiet('rain')) : null,
     past && seenByMeteosat(lon, lat) > 0.5 ? soon(identifyWeather(lon, lat, new Date(time))).catch(quiet('satellite')) : null,
     soon(modelSky(lon, lat, time)).catch(quiet('model')),
     soon(airportReport(lon, lat, time)).catch(quiet('airport')),
-    past ? soon(snowOnGround(lon, lat, time)).catch(quiet('snow')) : null
+    past ? soon(snowOnGround(lon, lat, time)).catch(quiet('snow')) : null,
+    soon(fogExpected(lon, lat, time)).catch(quiet('fog'))
   ]);
-  if (wet && wet.rate >= WET) return { is: wet.snow ? 'snow' : 'rain', rate: wet.rate, from: wet.from };
+  const model = plain && { ...plain, fog: Boolean(fog) };
+  const is = (sky: Answer | null): Seen => ({ sky, model, airport });
+  if (wet && wet.rate >= WET) return is({ is: wet.snow ? 'snow' : 'rain', rate: wet.rate, from: wet.from });
   // Drizzle and light snow are easily missed from afar.
-  if (airport && airport.km <= AT_AIRPORT_KM && (airport.rain || airport.snow)) return { is: airport.snow ? 'snow' : 'rain', from: 'airport', airport };
-  if (!wet && model && model.rain >= WET && seen?.kind !== 'clear') return { is: isSnow(model.code) ? 'snow' : 'rain', rate: model.rain, from: 'model' };
+  if (airport && airport.km <= AT_AIRPORT_KM && (airport.rain || airport.snow)) return is({ is: airport.snow ? 'snow' : 'rain', from: 'airport', airport });
+  if (!wet && model && model.rain >= WET && seen?.kind !== 'clear') return is({ is: isSnow(model.code) ? 'snow' : 'rain', rate: model.rain, from: 'model' });
   const sky = judgeSky(seen, model && onMap ? { ...model, cloud: onMap[2] } : model, airport);
   // An airport or a model can say cloud where the satellite looks down on snow.
-  if (white && !drawn && (sky?.is === 'clear' || (!sky?.seen && sky?.is === 'cloud' && time - white < RECENT))) return { is: 'white', at: white, from: 'satellite' };
-  return sky;
+  if (white && !drawn && (sky?.is === 'clear' || (!sky?.seen && sky?.is === 'cloud' && time - white < RECENT))) return is({ is: 'white', at: white, from: 'satellite' });
+  return is(sky);
 }

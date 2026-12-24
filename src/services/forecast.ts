@@ -263,7 +263,7 @@ async function grid(layer: string, time: number, box: Box): Promise<Float32Array
 }
 function gridPart(layer: string, time: number, box: Box): Promise<Float32Array> {
   const url =
-    `${SERVICE}?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCoverage&COVERAGEID=GDPS_15km_${layer}&SUBSETTINGCRS=EPSG:4326` +
+    `${SERVICE}?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCoverage&COVERAGEID=${layer.startsWith('GDPS') ? layer : `GDPS_15km_${layer}`}&SUBSETTINGCRS=EPSG:4326` +
     `&SUBSET=x(${box.west},${box.east})&SUBSET=y(${box.south},${box.north})&SCALESIZE=x(${box.cols}),y(${box.rows})` +
     `&FORMAT=image/tiff&TIME=${new Date(time).toISOString().slice(0, 19)}Z`;
   let found = grids.get(url);
@@ -280,6 +280,19 @@ function gridPart(layer: string, time: number, box: Box): Promise<Float32Array> 
     if (grids.size > GRIDS_MAX) grids.delete(grids.keys().next().value as string);
   }
   return found;
+}
+
+/** Where the Canadian model expects fog that hides everything beyond a kilometre: yes or no, nothing between. */
+const FOG = 'GDPS-WEonG_15km_LiquidFogVisibility';
+export const fogTiles = (time: number) =>
+  `${SERVICE}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=${FOG}&STYLES=&CRS=EPSG:3857&BBOX={bbox-epsg-3857}&WIDTH=256&HEIGHT=256` +
+  `&FORMAT=image/png&TRANSPARENT=true&TIME=${new Date(time).toISOString().slice(0, 19)}Z`;
+export async function fogExpected(lon: number, lat: number, time: number): Promise<boolean> {
+  const hour = Math.round(time / 3_600_000) * 3_600_000;
+  const west = Math.min(179.7, Math.max(DATE_LINE, lon - 0.15));
+  const south = Math.min(84, Math.max(-84, lat)) - 0.15;
+  const values = await gridPart(FOG, hour, { west, south, east: west + 0.3, north: south + 0.3, cols: 2, rows: 2 });
+  return values.some((v) => v <= 1_000);
 }
 
 export interface Field {

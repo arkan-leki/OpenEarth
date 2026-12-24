@@ -47,6 +47,9 @@ humidity, dew point and wet bulb.
   satellite maps. It needs daylight; at night it shows the snow of the last daylight.
 - **Tropical storms:** path, strength, wind field and forecast of every hurricane, typhoon and cyclone,
   also when stepping back a week. Tap one for its details.
+- **Visibility and fog:** for drivers and boats: how far one can see at airports, measured now, and where the
+  forecast has fog, also at sea. A tap tells it for one place.
+- **Airports:** 6,900 of them, with their live weather report.
 - **Saved places and alerts:** star a city to see what is coming there. Alerts for rain, thunderstorms,
   strong wind, heavy snow and passing cyclones come while the page is open; there is no server to wake a
   closed one. Places stay in the browser.
@@ -70,6 +73,7 @@ humidity, dew point and wet bulb.
 | S | Tropical systems | C | Crosshair |
 | L | Labels | O | Satellite orbits |
 | H | Snow on the ground | Space | Play or pause |
+| V | Visibility and fog | A | Airports |
 
 Some overlays exist only on some maps.
 
@@ -126,6 +130,7 @@ radar pictures are sorted into rain, cloud, fog and dust in background workers.
 | `src/services/orbits.ts` | Satellite positions and paths |
 | `src/services/storms.ts` | Tropical storms: tracks, strength, forecasts (GDACS) |
 | `src/services/alerts.ts`, `public/sw.js` | Saved places, their warnings and notifications |
+| `src/services/sight.ts`, `airports.ts` | How far one can see; airports and their reports |
 | `src/services/snow.ts` | Snow lying on the ground, told apart from cloud |
 | `src/services/space.ts` | The glow of the air around the globe, and the Moon |
 | `src/components/StationVideo.tsx` | Live video from the space station; the stream addresses are at the top |
@@ -156,6 +161,7 @@ open `http://localhost:3000/?view=legacy`. It needs a strong graphics card.
 - **Weather:** EUMETSAT, NASA GIBS, NOAA, JMA, Environment and Climate Change Canada,
   ECMWF (CC BY 4.0), Copernicus Atmosphere Monitoring Service (CAMS), [RainViewer](https://www.rainviewer.com/), Open-Meteo, airport
   reports from the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/), GDACS
+- **Airports:** [OurAirports](https://ourairports.com/data/) (public domain)
 - **Map:** Esri, Maxar, Natural Earth; borders and coasts close up © [OpenStreetMap](https://www.openstreetmap.org/copyright)
   contributors, © [OpenMapTiles](https://www.openmaptiles.org/), served by [OpenFreeMap](https://openfreemap.org/)
 - **Place names:** Wikidata (CC0)

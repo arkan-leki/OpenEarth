@@ -4,7 +4,9 @@ import {
   AboutPanel, Clock, ClockColumn, Legend, MAP_IDS, MapMenu, OVERLAYS, OverlaysPanel, PanelId, PlaceCard, ScaleBar, SearchPanel,
   SettingsPanel, ToolButtons, mapTitle, overlaysFor, positionText
 } from './components/MapUi';
+import { AirportCard } from './components/AirportCard';
 import { SavedPanel, StormCard } from './components/Saved';
+import type { Airport } from './services/airports';
 import { StationVideo } from './components/StationVideo';
 import type { MapApi, Measuring } from './components/WeatherMap';
 import {
@@ -57,6 +59,7 @@ export const GlobeView: React.FC = () => {
   const [place, setPlace] = useState<Place | null>(null);
   const [stormList, setStormList] = useState<Storm[] | null>(null);
   const [stormId, setStormId] = useState<string | null>(null);
+  const [airport, setAirport] = useState<Airport | null>(null);
   const [saved, setSaved] = useState(savedPlaces);
   const [forecasts, setForecasts] = useState<Map<string, Outlook>>(new Map());
   const [alerts, setAlerts] = useState(alertsWanted);
@@ -232,7 +235,7 @@ export const GlobeView: React.FC = () => {
     setOverlays((old) => {
       // Keep what the visitor switched on by hand where the new map can show it.
       const defaults = overlaysFor(next);
-      const own: OverlayId[] = ['kurdistan', 'fires', 'orbits', 'night', 'grid', 'crosshair'];
+      const own: OverlayId[] = ['kurdistan', 'sight', 'airports', 'fires', 'orbits', 'night', 'grid', 'crosshair'];
       const kept = own.filter((id) => old.has(id) && OVERLAYS.find((o) => o.id === id)?.on(next));
       return new Set([...defaults, ...kept]);
     });
@@ -333,18 +336,27 @@ export const GlobeView: React.FC = () => {
     api.current?.flyTo(p.lon, p.lat, 8);
     setPanel(null);
     setTold([]);
+    setAirport(null);
     setStormId(null);
     setPlace(p);
   };
   const goToStorm = (s: Storm) => {
     const at = stormAt(s, Date.now());
+    setAirport(null);
     if (at) api.current?.flyTo(((at.lon + 540) % 360) - 180, at.lat, 5);
     setChosen(null); // the storm is shown where it is now
     setPanel(null);
     setPlace(null);
     setStormId(s.id);
   };
+  const onAirport = useCallback((a: Airport) => {
+    setAirport(a);
+    setPlace(null);
+    setStormId(null);
+    setPanel(null);
+  }, []);
   const onStorm = useCallback((id: string) => {
+    setAirport(null);
     setStormId(id);
     setPlace(null);
     setPanel(null);
@@ -381,6 +393,7 @@ export const GlobeView: React.FC = () => {
       if (e.key === 'Escape') {
         setPanel(null);
         setPlace(null);
+        setAirport(null);
         setStormId(null);
         setVideo(false);
         startMeasure(null);
@@ -423,6 +436,7 @@ export const GlobeView: React.FC = () => {
   }, []);
   const onPlace = useCallback((p: Place) => {
     setPlace(p);
+    setAirport(null);
     setStormId(null);
     setPanel(null);
   }, []);
@@ -449,6 +463,7 @@ export const GlobeView: React.FC = () => {
           onPlace={onPlace}
           stormList={stormList ?? NO_STORMS}
           onStorm={onStorm}
+          onAirport={onAirport}
           onVideo={openVideo}
           onMeasure={onMeasure}
           onMeasureDone={onMeasureDone}
@@ -483,7 +498,10 @@ export const GlobeView: React.FC = () => {
             api.current?.findStation();
           }} />}
           {!panel && place && <PlaceCard place={place} settings={settings} saved={isSaved(place)} onSave={() => toggleSaved(place)} onClose={() => setPlace(null)} />}
-          {!panel && !place && storm && <StormCard storm={storm} time={family === 'hd' ? Date.parse(`${day}T12:00:00Z`) : (time ?? Date.now())} settings={settings} onClose={() => setStormId(null)} />}
+          {!panel && !place && airport && (
+            <AirportCard airport={airport} settings={settings} onClose={() => setAirport(null)} onForecast={() => onPlace({ name: airport.name, lon: airport.lon, lat: airport.lat })} />
+          )}
+          {!panel && !place && !airport && storm && <StormCard storm={storm} time={family === 'hd' ? Date.parse(`${day}T12:00:00Z`) : (time ?? Date.now())} settings={settings} onClose={() => setStormId(null)} />}
         </div>
         <ToolButtons
           panel={panel}
@@ -497,7 +515,7 @@ export const GlobeView: React.FC = () => {
         />
       </div>
 
-      {told.length > 0 && !panel && !place && !storm && (
+      {told.length > 0 && !panel && !place && !airport && !storm && (
         <div role="alert" dir={direction()} className="oe-panel absolute z-30 top-1.5 inset-x-0 mx-auto w-fit max-w-[min(420px,calc(100vw-130px))] rounded-xl ps-3 max-h-[40vh] overflow-y-auto oe-scroll flex items-start text-[13px] leading-snug max-[699px]:top-[96px]">
           <div className="py-1">
             {told.map(({ place: at, text }) => (
