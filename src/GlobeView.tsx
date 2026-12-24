@@ -542,7 +542,7 @@ export const GlobeView: React.FC = () => {
             <div className="absolute left-1.5 bottom-7 max-[699px]:bottom-[108px]"><Legend map={map} rain={overlays.has('rain')} snow={overlays.has('snow')} types={overlays.has('types')} past={time !== null && time <= Date.now()} settings={settings} /></div>
             <span className="whitespace-pre tabular-nums max-[699px]:hidden">{positionText(view)}</span>
           </div>
-          <div className="text-center truncate">© {(map === 'radar' || (map === 'live' && overlays.has('rain'))) && (
+          <div className="text-center truncate">© OpenStreetMap, {(map === 'radar' || (map === 'live' && overlays.has('rain'))) && (
               <><a className="underline pointer-events-auto" href="https://www.rainviewer.com/" target="_blank" rel="noreferrer">Weather data by RainViewer</a>, </>
             )}{map === 'precipitation' ? `${ECMWF_CREDIT}, EUMETSAT, NASA` : isForecast(map) ? FORECAST_CREDIT : CREDIT[map]}</div>
           <ScaleBar metresPerPixel={scale} />

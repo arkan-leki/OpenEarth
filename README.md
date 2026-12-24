@@ -156,7 +156,8 @@ open `http://localhost:3000/?view=legacy`. It needs a strong graphics card.
 - **Weather:** EUMETSAT, NASA GIBS, NOAA, JMA, Environment and Climate Change Canada,
   ECMWF (CC BY 4.0), Copernicus Atmosphere Monitoring Service (CAMS), [RainViewer](https://www.rainviewer.com/), Open-Meteo, airport
   reports from the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/), GDACS
-- **Map:** Esri, Maxar, Natural Earth
+- **Map:** Esri, Maxar, Natural Earth; borders and coasts close up © [OpenStreetMap](https://www.openstreetmap.org/copyright)
+  contributors, © [OpenMapTiles](https://www.openmaptiles.org/), served by [OpenFreeMap](https://openfreemap.org/)
 - **Place names:** Wikidata (CC0)
 - **Districts of Iraq and Syria:** OCHA (CC BY 3.0 IGO)
 

@@ -267,6 +267,11 @@ function showOrbits(map: maplibregl.Map, o: typeof import('../services/orbits'),
 const setData = (map: maplibregl.Map, id: string, data: unknown) =>
   (map.getSource(id) as maplibregl.GeoJSONSource | undefined)?.setData(data as never);
 
+/** Map zoom from which borders and coasts come in full detail. */
+const NEAR = 6;
+const BORDERS = ['borders', 'borders-near', 'borders-disputed'];
+const COASTS = ['coast', 'coast-near'];
+
 /** Sources and vector layers that are always there; effects only fill them or switch them on. */
 function addVectorLayers(map: maplibregl.Map): void {
   const empty = collection([]);
@@ -285,6 +290,23 @@ function addVectorLayers(map: maplibregl.Map): void {
       paint: { 'line-color': '#fff', 'line-width': ['interpolate', ['linear'], ['zoom'], 2, width, 7, width * 1.7], 'line-opacity': 0.65 }
     });
   }
+  // Close up those world lines are too coarse: OpenStreetMap's own, a few small tiles at a time.
+  map.addSource('osm', { type: 'vector', url: 'https://tiles.openfreemap.org/planet', minzoom: NEAR, maxzoom: 10 });
+  const near = (id: string, part: string, filter: unknown, width: number, dash?: number[]) => layer({
+    id, type: 'line', source: 'osm', 'source-layer': part, minzoom: NEAR, filter, layout: { 'line-join': 'round' },
+    paint: { 'line-color': '#fff', 'line-width': width, 'line-opacity': 0.65, ...(dash && { 'line-dasharray': dash }) }
+  });
+  const country = (disputed: number) => ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1], ['==', ['coalesce', ['get', 'disputed'], 0], disputed]];
+  near('borders-near', 'boundary', country(0), 1.4);
+  near('borders-disputed', 'boundary', country(1), 1.4, [3, 2]);
+  near('coast-near', 'water', ['==', ['get', 'class'], 'ocean'], 1.5);
+  // The coarse lines stay until the first tile is here, so there are lines even if none comes.
+  const swap = (e: maplibregl.MapSourceDataEvent) => {
+    if (e.sourceId !== 'osm' || !e.tile) return;
+    map.off('sourcedata', swap);
+    for (const id of ['borders', 'coast']) map.setLayerZoomRange(id, 0, NEAR);
+  };
+  map.on('sourcedata', swap);
   // A wide dark line under a bright one, so that it shows on every map.
   geojson('kurdistan', dataUrl('kurdistan.geojson'));
   const outline = ['==', ['get', 'kind'], 'line'];
@@ -621,9 +643,9 @@ export const WeatherMap: React.FC<Props> = (props) => {
     // Dark outlines on the bright forecast maps, white ones over photographs and where it is night.
     const c = map.getCenter().wrap();
     const dark = coloured && (night === null || darkness(c.lng, c.lat, night) < 0.5);
-    for (const id of ['coast', 'borders']) {
+    for (const id of [...COASTS, ...BORDERS]) {
       map.setPaintProperty(id, 'line-color', dark ? '#101820' : '#ffffff');
-      map.setPaintProperty(id, 'line-opacity', dark ? (id === 'coast' ? 0.75 : 0.4) : 0.65);
+      map.setPaintProperty(id, 'line-opacity', dark ? (COASTS.includes(id) ? 0.75 : 0.4) : 0.65);
     }
   }, [map, night, coloured, moved]);
 
@@ -797,7 +819,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
     const visible = (on: boolean) => (on ? 'visible' : 'none');
     for (const id of ['cities', 'countries']) map.setLayoutProperty(id, 'visibility', visible(labels && !(id === 'cities' && showValues)));
     map.setLayoutProperty('values', 'visibility', visible(showValues));
-    for (const id of ['borders', 'coast']) map.setLayoutProperty(id, 'visibility', visible(overlays.has('borders')));
+    for (const id of [...COASTS, ...BORDERS]) map.setLayoutProperty(id, 'visibility', visible(overlays.has('borders')));
     for (const id of ['kurdistan', 'kurdistan-under']) map.setLayoutProperty(id, 'visibility', visible(overlays.has('kurdistan')));
     map.setLayoutProperty('kurdistan-name', 'visibility', visible(overlays.has('kurdistan') && labels));
     setData(map, 'grid', overlays.has('grid') ? coordinateGrid() : collection([]));
