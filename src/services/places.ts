@@ -1,4 +1,4 @@
-import type { Lang } from './i18n';
+import { Lang, cityIn } from './i18n';
 import type { LonLat } from './mapFeatures';
 
 export interface Place {
@@ -10,11 +10,10 @@ export const dataUrl = (file: string) => new URL(`data/${file}`, document.baseUR
 
 export interface City extends Place {
   pop: number;
-  /** Names in the other languages, where known. */
-  ckb?: string;
+  /** The Arabic name, where known, for searching in any language. The other languages have theirs in `src/lang`. */
   ar?: string;
 }
-export const cityName = (city: City, lang: Lang): string => (lang === 'en' ? city.name : (city[lang] ?? city.name));
+export const cityName = (city: City, lang: Lang): string => (lang === 'ar' ? city.ar : cityIn(lang, city.name, city.lat)) ?? city.name;
 
 let cities: Promise<City[]> | null = null;
 export function loadCities(): Promise<City[]> {
@@ -31,7 +30,6 @@ async function readCities(): Promise<City[]> {
   const read = (f: Raw): City => ({
     name: String(f.properties.name),
     pop: Number(f.properties.pop ?? f.properties.pop_max ?? 0) * (Number(f.properties.adm0cap) === 1 ? 4 : Number(f.properties.regioncap) === 1 ? 2 : 1),
-    ckb: f.properties.ckb as string | undefined,
     ar: f.properties.ar as string | undefined,
     lon: f.geometry.coordinates[0],
     lat: f.geometry.coordinates[1]
@@ -48,8 +46,8 @@ async function readCities(): Promise<City[]> {
 
 /** Spellings that differ only by keyboard or by marks count as the same. */
 const plain = (text: string) =>
-  text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ı/g, 'i').replace(/[ھە]/g, 'ه').replace(/[يىێ]/g, 'ی').replace(/ك/g, 'ک').replace(/ڕ/g, 'ر').replace(/ڵ/g, 'ل').replace(/[ۆ]/g, 'و').replace(/ة/g, 'ه');
-export async function searchCities(query: string): Promise<City[]> {
+  text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ı/g, 'i').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/ة/g, 'ه');
+export async function searchCities(query: string, lang: Lang): Promise<City[]> {
   const wanted = plain(query);
-  return (await loadCities()).filter((c) => [c.name, c.ckb, c.ar].some((n) => n && (plain(n).startsWith(wanted) || plain(n).replace(/^ال/, '').startsWith(wanted)))).slice(0, 5);
+  return (await loadCities()).filter((c) => [c.name, cityName(c, lang), c.ar].some((n) => n && (plain(n).startsWith(wanted) || plain(n).replace(/^ال/, '').startsWith(wanted)))).slice(0, 5);
 }

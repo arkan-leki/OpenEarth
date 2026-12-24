@@ -14,11 +14,12 @@ import {
 } from './services/alerts';
 import type { Place } from './services/places';
 import { Storm, loadStorms, stormAt } from './services/storms';
-import { dayMonthText, direction, monthText, setLang, t as tr } from './services/i18n';
+import { savedSettings, storeSettings } from './services/settings';
+import { dayMonthText, direction, loadLang, monthText, setLang, t as tr } from './services/i18n';
 import { isoDaysAgo, photoCloudDate } from './services/baseMaps';
 import { ECMWF_CREDIT, newestRun } from './services/ecmwf';
 import { FORECAST_CREDIT, forecastTimes } from './services/forecast';
-import { DEFAULT_SETTINGS, MapId, OverlayId, Settings, View, isForecast, readAddress, writeAddress } from './services/maps';
+import { MapId, OverlayId, Settings, View, isForecast, readAddress, writeAddress } from './services/maps';
 import { RADAR_LOOP, rainMoments } from './services/rainTiles';
 import { newestLiveFrame } from './services/startup';
 
@@ -34,15 +35,7 @@ const HISTORY = 7 * DAY;
 /** First full day of the NOAA-21 photo in NASA's archive that this app offers. */
 const HD_FIRST = '2024-01-01';
 const HOLD = { slow: 900, medium: 450, fast: 180 };
-const SETTINGS_KEY = 'openearth-settings';
 
-function savedSettings(): Settings {
-  try {
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') };
-  } catch {
-    return DEFAULT_SETTINGS;
-  }
-}
 const CREDIT: Partial<Record<MapId, string>> = {
   live: 'EUMETSAT, NOAA GOES, JMA Himawari, NASA GIBS, Esri',
   hd: 'NASA GIBS, VIIRS NOAA-21',
@@ -250,16 +243,20 @@ export const GlobeView: React.FC = () => {
       return next;
     });
   }, []);
-  const changeSettings = (part: Partial<Settings>) =>
+  const changeSettings = async (part: Partial<Settings>) => {
+    if (part.lang) {
+      try {
+        await loadLang(part.lang);
+      } catch {
+        return; // offline: stay in the language that is here
+      }
+    }
     setSettings((old) => {
       const next = { ...old, ...part };
-      try {
-        localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
-      } catch {
-        // Private windows may refuse storage; the choice still holds for this visit.
-      }
+      storeSettings(next);
       return next;
     });
+  };
 
   // ---- Storms, saved places and alerts -------------------------------------------------------
   useEffect(() => {
@@ -492,7 +489,7 @@ export const GlobeView: React.FC = () => {
           {panel === 'saved' && (
             <SavedPanel places={saved} outlooks={outlooks} settings={settings} alerts={alerts} onAlerts={toggleAlerts} onPick={goTo} onRemove={toggleSaved} />
           )}
-          {panel === 'about' && <AboutPanel lang={settings.lang} />}
+          {panel === 'about' && <AboutPanel />}
           {panel === 'overlays' && <OverlaysPanel map={map} on={overlays} onToggle={toggle} storms={stormList} onStorm={goToStorm} onStation={() => {
             setPanel(null);
             api.current?.findStation();

@@ -9,7 +9,7 @@ import { FIELDS, gradientOf } from '../services/forecast';
 import { MapId, OverlayId, Settings, View, convert, isForecast, unitOf } from '../services/maps';
 import { KINDS } from '../services/radarClassify';
 import { RAIN_GRADIENT, RAIN_TICKS, SNOW_GRADIENT } from '../services/rainTiles';
-import { Lang, LANGS, direction, t, weekdayText } from '../services/i18n';
+import { Lang, LANGS, aboutText, direction, t, weekdayText } from '../services/i18n';
 import { Place, cityName, searchCities } from '../services/places';
 import { SIGHT } from '../services/sight';
 import { Storm, loadStorms, stormAt, strengthOf } from '../services/storms';
@@ -57,7 +57,7 @@ export const MapMenu: React.FC<{ map: MapId; onMap: (map: MapId) => void }> = ({
             <button
               onClick={() => !active && pick(e.options[0].id)}
               aria-current={active}
-              className={`mx-2 my-px h-9 px-2.5 flex items-center gap-3 rounded-full text-[15px] font-medium transition-colors ${active ? 'bg-white/25' : 'hover:bg-white/10'}`}
+              className={`mx-2 my-px min-h-9 px-2.5 py-1 flex items-center gap-3 text-start leading-tight rounded-full text-[15px] font-medium transition-colors ${active ? 'bg-white/25' : 'hover:bg-white/10'}`}
             >
               <e.icon size={18} strokeWidth={2.2} />
               {t(e.label)}
@@ -195,7 +195,7 @@ export const OVERLAYS: Overlay[] = [
   { id: 'labels', label: 'Labels', key: 'L', icon: Tag, on: always },
   { id: 'values', label: 'City Values', key: 'E', icon: Thermometer, on: (m) => m !== 'hd' },
   { id: 'borders', label: 'Border Lines', key: 'B', icon: Minus, on: always },
-  { id: 'kurdistan', label: 'Kurdistan Border', key: 'K', icon: MapPinned, on: always },
+  { id: 'kurdistan', label: 'Kurdistan Region of Iraq', key: 'K', icon: MapPinned, on: always },
   { id: 'orbits', label: 'Satellite Orbits', key: 'O', icon: Orbit, on: always },
   { id: 'night', label: 'Night Boundary', key: 'N', icon: Moon, on: (m) => m !== 'hd' },
   { id: 'grid', label: 'Coordinate Grid', key: 'G', icon: Grid3x3, on: always },
@@ -287,7 +287,22 @@ function Choice<T extends string | number | boolean>({ label, value, options, on
 
 export const SettingsPanel: React.FC<{ settings: Settings; onChange: (part: Partial<Settings>) => void }> = ({ settings: s, onChange }) => (
   <Side title="Settings">
-    <Choice<Lang> label="Language" value={s.lang} options={LANGS} onChange={(lang) => onChange({ lang })} />
+    <div className="px-2 py-1.5">
+      <div className="text-[12px] text-white/65 mb-1">{t('Language')}</div>
+      <div role="group" aria-label={t('Language')} className="grid grid-cols-2 rounded-2xl bg-black/25 p-0.5">
+        {LANGS.map(([id, name]) => (
+          <button
+            key={id}
+            lang={id}
+            aria-pressed={id === s.lang}
+            onClick={() => onChange({ lang: id })}
+            className={`h-7 rounded-full text-[13px] font-medium transition-colors ${id === s.lang ? 'bg-white text-slate-900' : 'text-white/75 hover:text-white'}`}
+          >
+            <bdi>{name}</bdi>
+          </button>
+        ))}
+      </div>
+    </div>
     <Choice label="Time zone" value={s.utc} options={[[false, 'Local'], [true, 'UTC']]} onChange={(utc) => onChange({ utc })} />
     <Choice label="Time format" value={s.hour12} options={[[false, '24-hour'], [true, '12-hour']]} onChange={(hour12) => onChange({ hour12 })} />
     <Choice label="Animation speed" value={s.speed} options={[['slow', 'Slow'], ['medium', 'Medium'], ['fast', 'Fast']]} onChange={(speed) => onChange({ speed })} />
@@ -299,53 +314,25 @@ export const SettingsPanel: React.FC<{ settings: Settings; onChange: (part: Part
   </Side>
 );
 
-/** Each paragraph: its first word in bold, then the text. */
-const ABOUT: Record<Lang, Array<[string, string]>> = {
-  en: [
-    ['Live', 'joins five weather satellites, every 10 minutes. Europe, Africa and the Americas are photographs by day. Asia and the Indian Ocean are infrared clouds over a still map. Pictures of the Americas can be one to two hours old.'],
-    ['HD', 'is one sharp NASA photo of each place per day.'],
-    ['Radar', 'is rain and snow measured by ground radars, every 10 minutes for two hours. Where no radar reaches, such as Iraq and Iran, EUMETSAT satellites and the forecast model fill in together. Earlier hours come from NASA satellites. Radars that show interference instead of rain are ignored. Click the map to see the rate and the cloud type.'],
-    ['Rain & Clouds', "uses the European model (ECMWF), without radar. Past hours are corrected with EUMETSAT clouds and rain and NASA's satellite record; coming hours are the forecast alone."],
-    ['Other forecasts', "come from Canada's 15 km world model, ten days ahead."],
-    ['Satellite Orbits', 'shows the nine satellites these maps are made from, and the space station (ISS) in yellow, above the place where each one is. Six stay near one spot, with the small loop of their last 24 hours; the others circle the Earth, with their path ahead as a line. Tap one for its job, height and speed. The ISS also has live video from NASA, played by YouTube. Switch it on under Map Overlays.'],
-    ['Snow on the Ground', "colours lying snow bright cyan on the satellite maps, so that what stays white is cloud. It needs daylight: at night it shows the snow of the last daylight. Europe, Africa and the Middle East are seen every 10 minutes, India and Central Asia every 15, and the rest of the world every 3 hours, where some ice cloud can still pass for snow. HD uses NASA's snow map of the same day. Snow under cloud cannot be seen. Switch it on under Map Overlays."],
-    ['Tropical Systems', 'shows hurricanes, typhoons and cyclones with their path: solid where they have been, dashed where they are forecast. The pale area is where the centre may go. The coloured rings are winds above 63, 93 and 119 km/h. Tap one for its strength and forecast. The data are the advisories of the US National Hurricane Center and the Joint Typhoon Warning Center, passed on by GDACS every 6 to 12 hours; between them the position is estimated. Follow your own authorities for warnings.'],
-    ['Visibility and Fog', 'is for drivers and boats. Coloured planes show how far one can see at airports, measured within the last hour or so. Purple areas are where the Canadian model expects fog; at sea it is often the only guide. It misses more than half of all fog, so no purple does not mean no fog. It is not a safety service: follow road signs and marine warnings.'],
-    ['Saved Places', 'are kept in this browser only. With alerts on, you hear of rain up to 6 hours ahead, and of heavy rain or snow, thunderstorms, strong wind and passing cyclones, while OpenEarth is open.'],
-    ['Kurdistan Border', 'is approximate. It follows the edges of provinces and districts; no official border exists. Switch it on under Map Overlays.']
-  ],
-  ckb: [
-    ['ڕاستەوخۆ', 'وێنەی پێنج مانگی دەستکردی کەشوهەوا پێکەوە دەبەستێت، هەر ١٠ خولەک جارێک. وێنەی ئەوروپا و ئەفریقا و ئەمریکا بە ڕۆژ فۆتۆن. ئاسیا و زەریای هیندی هەوری ژێر سوورن لەسەر نەخشەیەکی جێگیر. وێنەکانی ئەمریکا لەوانەیە یەک بۆ دوو کاتژمێر کۆن بن.'],
-    ['وردبینی بەرز', 'ڕۆژی یەک فۆتۆی ڕوونی ناسایە بۆ هەر شوێنێک.'],
-    ['ڕادار', 'باران و بەفرە کە ڕاداری زەوی پێواویەتی، هەر ١٠ خولەک جارێک بۆ دوو کاتژمێر. لەو شوێنانەی ڕادار نایانگاتێ، وەک عێراق و ئێران، مانگە دەستکردەکانی EUMETSAT و مۆدێلی پێشبینی پێکەوە پڕی دەکەنەوە. کاتژمێرە کۆنترەکان لە مانگە دەستکردەکانی ناساوەن. ئەو ڕادارانەی لەبری باران تێکچوون پیشان دەدەن پشتگوێ دەخرێن. کرتە لە نەخشەکە بکە بۆ بینینی بڕی باران و جۆری هەور.'],
-    ['باران و هەور', 'مۆدێلی ئەوروپی (ECMWF) بەکاردەهێنێت، بەبێ ڕادار. کاتژمێرەکانی ڕابردوو بە هەور و بارانی EUMETSAT و تۆماری ناسا ڕاست دەکرێنەوە. کاتژمێرەکانی داهاتوو تەنیا پێشبینین.'],
-    ['پێشبینییەکانی تر', 'لە مۆدێلی جیهانیی ١٥ کیلۆمەتریی کەنەداوەن، بۆ دە ڕۆژی داهاتوو.'],
-    ['خولگەی مانگە دەستکردەکان', 'ئەو نۆ مانگە دەستکردە پیشان دەدات کە ئەم نەخشانەیان لێ دروست دەکرێت، لەگەڵ وێستگەی ئاسمانی (ISS) بە زەرد، لەسەر ئەو شوێنەی هەریەکەیان لێیە. شەشیان لە نزیک یەک شوێن دەمێننەوە و هێڵێکی بچووک ٢٤ کاتژمێری ڕابردوویان پیشان دەدات؛ ئەوانی تر بەدەوری زەویدا دەسوڕێنەوە و ڕێگاکەیان بە هێڵ دیارە. کرتە لە یەکێکیان بکە بۆ بینینی کار و بەرزی و خێراییەکەی. ISS ڤیدیۆی ڕاستەوخۆی ناسای هەیە، لە ڕێگەی یوتیوبەوە. لە چینەکانی نەخشە کارای بکە.'],
-    ['بەفری سەر زەوی', 'لەسەر نەخشەکانی مانگی دەستکرد بەفری سەر زەوی بە شینی مەیلەو سەوز (فیرۆزەیی) ڕەنگ دەکات، بۆیە ئەوەی بە سپی دەمێنێتەوە هەورە. پێویستی بە ڕووناکی ڕۆژە: بە شەو بەفری دوایین ڕووناکی ڕۆژ پیشان دەدات. ئەوروپا و ئەفریقا و ڕۆژهەڵاتی ناوەڕاست هەر ١٠ خولەک، هیندستان و ئاسیای ناوەڕاست هەر ١٥ خولەک، و شوێنەکانی تر هەر ٣ کاتژمێر دەبینرێن، لەوێ هەندێک هەوری سەهۆڵین لەوانەیە وەک بەفر دەربکەوێت. بەفری ژێر هەور نابینرێت. لە چینەکانی نەخشە دەتوانیت پێی بکەیت.'],
-    ['گەردەلوولەکان', 'ڕێگای گەردەلوولەکان پیشان دەدات: هێڵی پڕ بۆ ئەو شوێنانەی پێیدا ڕۆیشتوون، هێڵی پچڕپچڕ بۆ پێشبینی. ناوچە کاڵەکە ئەو شوێنەیە کە ناوەندەکەی دەکرێت بۆی بچێت. بازنە ڕەنگاوڕەنگەکان بای زیاتر لە ٦٣ و ٩٣ و ١١٩ کم/کاتژمێرن. کرتە لە یەکێکیان بکە بۆ بینینی هێز و پێشبینییەکەی. داتاکان لە NHC و JTWCی ئەمریکاوەن، لە ڕێگەی GDACS، هەر ٦ بۆ ١٢ کاتژمێر. بۆ ئاگاداری فەرمی گوێ لە دەسەڵاتی ناوچەکەت بگرە.'],
-    ['بینین و تەم', 'بۆ شۆفێر و کەشتییە. فڕۆکە ڕەنگاوڕەنگەکان پیشان دەدەن لە فڕۆکەخانەکان تا چەند دوور دەبینرێت، لە نزیکەی کاتژمێری ڕابردوودا پێوراوە. ناوچە مۆرەکان ئەو شوێنانەن کە مۆدێلی کەنەدی پێشبینی تەم دەکات. زیاتر لە نیوەی تەمەکان نابینێت، بۆیە نەبوونی مۆر واتای نەبوونی تەم نییە. گوێ لە هێماکانی ڕێگا و ئاگاداری دەریایی بگرە.'],
-    ['شوێنە پاشەکەوتکراوەکان', 'تەنیا لەم وێبگەڕەدا هەڵدەگیرێن. ئەگەر ئاگادارکردنەوە کارا بێت، تا ٦ کاتژمێر پێشتر لە باران، و لە بارانی بەهێز و بەفری زۆر و هەورەتریشقە و بای بەهێز و گەردەلوول ئاگادار دەکرێیتەوە، تا OpenEarth کراوە بێت.'],
-    ['سنووری کوردستان', 'نزیکەییە. بە پێی لێواری پارێزگا و قەزاکانە؛ سنوورێکی فەرمی نییە. لە چینەکانی نەخشە دەتوانیت پێی بکەیت.']
-  ],
-  ar: [
-    ['مباشر', 'يجمع صور خمسة أقمار صناعية للطقس كل 10 دقائق. أوروبا وأفريقيا والأمريكتان صور فوتوغرافية في النهار. آسيا والمحيط الهندي سحب بالأشعة تحت الحمراء فوق خريطة ثابتة. قد يصل عمر صور الأمريكتين إلى ساعة أو ساعتين.'],
-    ['عالي الدقة', 'صورة واضحة واحدة من ناسا لكل مكان في اليوم.'],
-    ['الرادار', 'مطر وثلج تقيسهما الرادارات الأرضية كل 10 دقائق لمدة ساعتين. حيث لا يصل الرادار، مثل العراق وإيران، تكمل أقمار EUMETSAT ونموذج التوقعات الصورة معًا. الساعات الأقدم من أقمار ناسا. يتم تجاهل الرادارات التي تُظهر تشويشًا بدل المطر. انقر على الخريطة لرؤية شدة المطر ونوع السحب.'],
-    ['المطر والغيوم', 'تستخدم النموذج الأوروبي (ECMWF) من دون رادار. تُصحح الساعات الماضية بسحب وأمطار EUMETSAT وسجل ناسا. الساعات القادمة توقعات فقط.'],
-    ['التوقعات الأخرى', 'من النموذج العالمي الكندي بدقة 15 كم، لعشرة أيام قادمة.'],
-    ['مدارات الأقمار الصناعية', 'تعرض الأقمار الصناعية التسعة التي صُنعت منها هذه الخرائط، ومحطة الفضاء (ISS) بالأصفر، فوق المكان الذي يوجد فيه كل منها. ستة تبقى قرب نقطة واحدة ويظهر مسارها الصغير في آخر 24 ساعة، والبقية تدور حول الأرض ويظهر مسارها كخط. انقر على أحدها لمعرفة عمله وارتفاعه وسرعته. ولمحطة الفضاء بث مباشر من ناسا عبر يوتيوب. فعّلها من طبقات الخريطة.'],
-    ['الثلج على الأرض', 'يلوّن الثلج المتراكم بالفيروزي على خرائط الأقمار الصناعية، فما يبقى أبيض هو سحاب. يحتاج إلى ضوء النهار: في الليل يعرض ثلج آخر ضوء نهار. تُرصد أوروبا وأفريقيا والشرق الأوسط كل 10 دقائق، والهند وآسيا الوسطى كل 15 دقيقة، وبقية العالم كل 3 ساعات، وهناك قد يبدو بعض السحاب الجليدي كالثلج. لا يمكن رؤية الثلج تحت السحاب. فعّله من طبقات الخريطة.'],
-    ['الأعاصير المدارية', 'تعرض مسار الأعاصير: خط متصل لما مرّت به، ومتقطع للمتوقع. المنطقة الباهتة هي حيث قد يتجه المركز. والحلقات الملونة رياح تزيد على 63 و93 و119 كم/س. انقر على أحدها لمعرفة قوته وتوقعاته. البيانات من نشرات NHC وJTWC الأمريكيتين عبر GDACS كل 6 إلى 12 ساعة. اتبع تحذيرات السلطات في بلدك.'],
-    ['الرؤية والضباب', 'للسائقين والقوارب. تُظهر الطائرات الملونة مدى الرؤية في المطارات كما قيس خلال الساعة الأخيرة تقريبًا. والمناطق البنفسجية هي حيث يتوقع النموذج الكندي ضبابًا. وهو يفوّت أكثر من نصف حالات الضباب، فغياب اللون لا يعني غياب الضباب. اتبع إشارات الطريق والتحذيرات البحرية.'],
-    ['الأماكن المحفوظة', 'تُحفظ في هذا المتصفح فقط. عند تفعيل التنبيهات تصلك أخبار المطر قبل 6 ساعات، والأمطار والثلوج الغزيرة والعواصف الرعدية والرياح القوية والأعاصير القريبة، ما دام OpenEarth مفتوحًا.'],
-    ['حدود كردستان', 'تقريبية. تتبع حواف المحافظات والأقضية، ولا توجد حدود رسمية. يمكنك إظهارها من طبقات الخريطة.']
-  ]
-};
-export const AboutPanel: React.FC<{ lang: Lang }> = ({ lang }) => (
+/** Each paragraph: its first word in bold, then the text. The other languages have theirs in the same order. */
+const ABOUT: Array<[string, string]> = [
+  ['Live', 'joins five weather satellites, every 10 minutes. Europe, Africa and the Americas are photographs by day. Asia and the Indian Ocean are infrared clouds over a still map. Pictures of the Americas can be one to two hours old.'],
+  ['HD', 'is one sharp NASA photo of each place per day.'],
+  ['Radar', 'is rain and snow measured by ground radars, every 10 minutes for two hours. Where no radar reaches, such as Iraq and Iran, EUMETSAT satellites and the forecast model fill in together. Earlier hours come from NASA satellites. Radars that show interference instead of rain are ignored. Click the map to see the rate and the cloud type.'],
+  ['Rain & Clouds', "uses the European model (ECMWF), without radar. Past hours are corrected with EUMETSAT clouds and rain and NASA's satellite record; coming hours are the forecast alone."],
+  ['Other forecasts', "come from Canada's 15 km world model, ten days ahead."],
+  ['Satellite Orbits', 'shows the nine satellites these maps are made from, and the space station (ISS) in yellow, above the place where each one is. Six stay near one spot, with the small loop of their last 24 hours; the others circle the Earth, with their path ahead as a line. Tap one for its job, height and speed. The ISS also has live video from NASA, played by YouTube. Switch it on under Map Overlays.'],
+  ['Snow on the Ground', "colours lying snow bright cyan on the satellite maps, so that what stays white is cloud. It needs daylight: at night it shows the snow of the last daylight. Europe, Africa and the Middle East are seen every 10 minutes, India and Central Asia every 15, and the rest of the world every 3 hours, where some ice cloud can still pass for snow. HD uses NASA's snow map of the same day. Snow under cloud cannot be seen. Switch it on under Map Overlays."],
+  ['Tropical Systems', 'shows hurricanes, typhoons and cyclones with their path: solid where they have been, dashed where they are forecast. The pale area is where the centre may go. The coloured rings are winds above 63, 93 and 119 km/h. Tap one for its strength and forecast. The data are the advisories of the US National Hurricane Center and the Joint Typhoon Warning Center, passed on by GDACS every 6 to 12 hours; between them the position is estimated. Follow your own authorities for warnings.'],
+  ['Visibility and Fog', 'is for drivers and boats. Coloured planes show how far one can see at airports, measured within the last hour or so. Purple areas are where the Canadian model expects fog; at sea it is often the only guide. It misses more than half of all fog, so no purple does not mean no fog. It is not a safety service: follow road signs and marine warnings.'],
+  ['Saved Places', 'are kept in this browser only. With alerts on, you hear of rain up to 6 hours ahead, and of heavy rain or snow, thunderstorms, strong wind and passing cyclones, while OpenEarth is open.'],
+  ['Kurdistan Region of Iraq', 'shows roughly the area that Article 143 of the Iraqi constitution recognises: what the regional government administered on 19 March 2003. No official map of that line exists. Switch it on under Map Overlays.']
+];
+export const AboutPanel: React.FC = () => (
   <Side title="About OpenEarth">
     <div className="px-2 pb-2 text-[13px] leading-relaxed text-white/85 space-y-2.5">
-      {ABOUT[lang].map(([name, text]) => <p key={name}><b>{name}</b> {text}</p>)}
-      <p dir="ltr" className="text-white/60">Data: EUMETSAT, NASA GIBS, NOAA, JMA, Environment and Climate Change Canada, ECMWF, Copernicus Atmosphere Monitoring Service (CAMS), RainViewer, Open-Meteo, airport reports from Iowa State University (IEM), airports from OurAirports, GDACS. Map: Esri, Maxar, Natural Earth, © OpenStreetMap contributors (OpenMapTiles, OpenFreeMap). Place names: Wikidata. Districts of Iraq and Syria: OCHA (CC BY 3.0 IGO).</p>
+      {ABOUT.map(([name, text], n) => <p key={name}><b>{t(name)}</b> {aboutText(n, text)}</p>)}
+      <p dir="ltr" className="text-white/60">Data: EUMETSAT, NASA GIBS, NOAA, JMA, Environment and Climate Change Canada, ECMWF, Copernicus Atmosphere Monitoring Service (CAMS), RainViewer, Open-Meteo, airport reports from Iowa State University (IEM), airports from OurAirports, GDACS. Map: Esri, Maxar, Natural Earth, © OpenStreetMap contributors (OpenMapTiles, OpenFreeMap). Place names: Natural Earth, Wikidata. Kurdistan Region: OpenStreetMap, OCHA (CC BY 3.0 IGO).</p>
     </div>
   </Side>
 );
@@ -373,8 +360,8 @@ export const SearchPanel: React.FC<{ lang: Lang; onPick: (hit: Hit) => void }> =
     const timer = window.setTimeout(async () => {
       try {
         const [own, places, storms] = await Promise.all([
-          searchCities(query).catch(() => []),
-          fetch(`https://geocoding-api.open-meteo.com/v1/search?count=7&language=${lang === 'ar' ? 'ar' : 'en'}&name=${encodeURIComponent(query)}`, { signal: abort.signal }).then((r) => r.json()),
+          searchCities(query, lang).catch(() => []),
+          fetch(`https://geocoding-api.open-meteo.com/v1/search?count=7&language=${lang}&name=${encodeURIComponent(query)}`, { signal: abort.signal }).then((r) => r.json()),
           loadStorms().catch((): Storm[] => [])
         ]);
         type Found = { name: string; admin1?: string; country?: string; longitude: number; latitude: number };
@@ -383,7 +370,7 @@ export const SearchPanel: React.FC<{ lang: Lang; onPick: (hit: Hit) => void }> =
             const at = s.active && stormAt(s, Date.now());
             return at ? [{ name: s.name, detail: t(strengthOf(at.wind).label), lon: at.lon, lat: at.lat, storm: s }] : [];
           }),
-          ...own.map((c) => ({ name: cityName(c, lang), detail: lang === 'en' ? '' : c.name, lon: c.lon, lat: c.lat })),
+          ...own.map((c) => ({ name: cityName(c, lang), detail: cityName(c, lang) === c.name ? '' : c.name, lon: c.lon, lat: c.lat })),
           ...((places.results ?? []) as Found[]).filter((p) => !own.some((c) => Math.abs(c.lon - p.longitude) + Math.abs(c.lat - p.latitude) < 0.1)).map((p) => ({ name: p.name, detail: [p.admin1, p.country].filter(Boolean).join(', '), lon: p.longitude, lat: p.latitude }))
         ];
         setHits(found);

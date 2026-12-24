@@ -17,7 +17,7 @@ import { KINDS, darkness } from '../services/radarClassify';
 import { RADAR_BOUNDS, RADAR_MAX_ZOOM, RadarLayer, isSharp, prepareCover, prepareLive, radarTileUrl, registerRadarTiles } from '../services/radarTiles';
 import { rainReady, rainSourceAt, RainSource } from '../services/rainTiles';
 import { City, Place, cityName, dataUrl, loadCities } from '../services/places';
-import { Lang, direction, isRtl, t as tr, weekdayText } from '../services/i18n';
+import { Lang, direction, isRtl, mapLang, t as tr, weekdayText } from '../services/i18n';
 import { STORM_COLOURS, Storm, StormPoint, stormShapes } from '../services/storms';
 import type { Orbiter } from '../services/orbits';
 import { scaleAt, startSpace } from '../services/space';
@@ -334,7 +334,7 @@ function addVectorLayers(map: maplibregl.Map): void {
   };
   map.on('sourcedata', swap);
   // A wide dark line under a bright one, so that it shows on every map.
-  geojson('kurdistan', dataUrl('kurdistan.geojson'));
+  geojson('kurdistan', dataUrl('kurdistan_region.geojson'));
   const outline = ['==', ['get', 'kind'], 'line'];
   layer({ id: 'kurdistan-under', type: 'line', source: 'kurdistan', filter: outline, layout: { 'line-join': 'round' }, paint: { 'line-color': '#14202b', 'line-width': 4.4, 'line-opacity': 0.45 } });
   layer({ id: 'kurdistan', type: 'line', source: 'kurdistan', filter: outline, layout: { 'line-join': 'round' }, paint: { 'line-color': '#ffc928', 'line-width': 2 } });
@@ -625,14 +625,14 @@ export const WeatherMap: React.FC<Props> = (props) => {
   }, []);
 
   useEffect(() => {
-    if (map) setData(map, 'cities', collection(cities.map((c) => feature('Point', [c.lon, c.lat], { name: cityName(c, settings.lang), pop: c.pop }))));
+    if (map) setData(map, 'cities', collection(cities.map((c) => feature('Point', [c.lon, c.lat], { name: cityName(c, mapLang(settings.lang)), pop: c.pop }))));
   }, [map, cities, settings.lang]);
 
   useEffect(() => {
     if (!map) return;
-    const own = nameIn(settings.lang);
+    const own = nameIn(mapLang(settings.lang));
     map.setLayoutProperty('kurdistan-name', 'text-field', own);
-    map.setLayoutProperty('countries', 'text-field', ['upcase', own]);
+    map.setLayoutProperty('countries', 'text-field', settings.lang === 'tr' ? own : ['upcase', own]); // Turkish has two capital I's
     // Arabic letters are joined: no spaces between them.
     map.setLayoutProperty('countries', 'text-letter-spacing', isRtl(settings.lang) ? 0 : 0.12);
     map.setLayoutProperty('countries', 'text-size', isRtl(settings.lang) ? 13 : 11);
@@ -929,7 +929,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
       if (value === null) continue;
       taken.push({ x, y: at.y });
       if (def.quantity === 'rain' && value < 0.1) {
-        out.push(feature('Point', [city.lon, city.lat], { name: cityName(city, settings.lang), pill: 'dot' }));
+        out.push(feature('Point', [city.lon, city.lat], { name: cityName(city, mapLang(settings.lang)), pill: 'dot' }));
         continue;
       }
       const uv = shownField.id === 'wind-speed' ? shownField.raw(city.lon, city.lat) : null;
@@ -938,7 +938,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
       const text = valueText(def.quantity, value, settings);
       const pill = `pill-${shownField.id}-${text}-${arrow?.toFixed(1) ?? ''}`;
       if (!map.hasImage(pill)) map.addImage(pill, drawPill(text, colourOf(shownField.id, value), arrow), { pixelRatio: 2 });
-      out.push(feature('Point', [city.lon, city.lat], { name: cityName(city, settings.lang), pill }));
+      out.push(feature('Point', [city.lon, city.lat], { name: cityName(city, mapLang(settings.lang)), pill }));
     }
     setData(map, 'values', collection(out));
   }, [map, showValues, shownField, cities, moved, settings]);
@@ -955,7 +955,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
     const zone = settings.utc ? 'UTC' : undefined;
     const label = (p: StormPoint) => {
       const at = new Date(p.time);
-      return `${weekdayText(at, zone)} ${at.toLocaleTimeString('en-GB', { hour: settings.hour12 ? 'numeric' : '2-digit', minute: settings.hour12 ? undefined : '2-digit', hour12: settings.hour12, timeZone: zone })}`;
+      return `${weekdayText(at, zone, mapLang(settings.lang))} ${at.toLocaleTimeString('en-GB', { hour: settings.hour12 ? 'numeric' : '2-digit', minute: settings.hour12 ? undefined : '2-digit', hour12: settings.hour12, timeZone: zone })}`;
     };
     const { lines, marks } = stormShapes(storms ? stormList : [], stormTime, label);
     setData(map, 'storm-lines', lines);

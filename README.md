@@ -1,8 +1,8 @@
 # OpenEarth
 
 A live weather map of the whole world, in the browser. Satellite pictures, radar, rain,
-wind and temperature on one map, in English, Kurdish and Arabic. No account, no API key
-and no server of its own.
+wind and temperature on one map, in 14 languages. No account, no API key and no server of
+its own.
 
 **[Open the map](https://arkan-leki.github.io/OpenEarth/)**
 
@@ -24,9 +24,9 @@ The globe with rain, lying snow (cyan), fires (red), pressure lines, wind and sa
 | **Wind** | **Temperature** |
 | ![Wind speed and moving streaks over the North Atlantic](docs/screenshots/wind.jpg) | ![Temperature over Europe, Africa and Asia](docs/screenshots/temperature.jpg) |
 
-Kurdish menus and place names, with the optional Kurdistan border switched on:
+Menus and place names in 14 languages, here Japanese:
 
-![Temperature map in Kurdish with the Kurdistan border](docs/screenshots/kurdish.jpg)
+![Live satellite map of Asia with Japanese menus and city names](docs/screenshots/languages.jpg)
 
 ## The maps
 
@@ -47,7 +47,7 @@ humidity, dew point and wet bulb.
 - **Tap the map** from zoom 4 in to hear what it is like there: rain, snow, fog, dust, cloud or
   clear, and who says so. Tap a city for its forecast,
   air quality and days with possible dust.
-- **Search** for a place or a tropical storm, in Latin or Arabic script.
+- **Search** for a place or a tropical storm, in English, Arabic or the chosen language.
 - **Day and night:** the night side darkens, with city lights on the satellite, radar and rain maps.
 - **Air and Moon:** the globe has the thin blue glow of the atmosphere, brighter on the day side, and
   the Moon in its real direction and phase. It is drawn smaller and much nearer than it is, to fit on the screen.
@@ -76,7 +76,7 @@ humidity, dew point and wet bulb.
 | --- | --- | --- | --- |
 | R | Rain | E | City values |
 | T | Cloud types, fog, dust | B | Border lines |
-| W | Wind animation | K | Kurdistan border |
+| W | Wind animation | K | Kurdistan Region of Iraq |
 | I | Pressure lines | N | Night boundary |
 | F | Active fires | G | Coordinate grid |
 | S | Tropical systems | C | Crosshair |
@@ -88,14 +88,12 @@ Some overlays exist only on some maps.
 
 ### Languages
 
-English is the default. Kurdish (Sorani) and Arabic are in Settings, with right-to-left
-panels. Places without a Kurdish or Arabic name in the data stay in English. The texts are
-in [`src/services/i18n.ts`](src/services/i18n.ts); corrections are welcome.
+English is the default. Settings also has Arabic, German, Spanish, French, Hindi, Italian, Japanese,
+Korean, Dutch, Portuguese, Russian, Turkish and Chinese. Arabic has right-to-left panels. In Hindi the
+names on the map stay English, because the map engine cannot join Hindi letters.
 
-### The Kurdistan border
-
-It is off by default and approximate: it follows the edges of chosen provinces and
-districts. No official border exists.
+Each language is one file in [`src/lang`](src/lang), downloaded when it is chosen. The translations have not
+been checked by native speakers; corrections are welcome.
 
 ## Run it yourself
 
@@ -146,6 +144,7 @@ radar pictures are sorted into rain, cloud, fog and dust in background workers.
 | `src/services/space.ts` | The glow of the air around the globe, and the Moon |
 | `src/components/StationVideo.tsx` | Live video from the space station; the stream addresses are at the top |
 | `src/services/places.ts`, `i18n.ts` | Cities, search, languages |
+| `src/lang/` | The texts and city names of each language |
 | `public/data/` | Coastlines, borders, place names |
 
 ## Limits
@@ -154,18 +153,21 @@ radar pictures are sorted into rain, cloud, fog and dust in background workers.
   forecast model fill in, which is less exact.
 - Live pictures of the Americas can be one to two hours old.
 - Asia and the Indian Ocean have infrared clouds over a still map, not photographs.
-- "Dust possible" and air quality in the city card are rough model estimates. Around Kurdistan
+- "Dust possible" and air quality in the city card are rough model estimates. Around Erbil and Kirkuk
   it marked about two of three heavy dust days, but most marked days had no reported dust.
 - Satellites see little of the fog and dust near the ground. An airport within 30 km decides, for
   the last hour or so; elsewhere the map says "Fog possible" and still misses about a third.
 - The purple fog areas are a forecast. In a test on one evening they missed more than half of the airports with
   fog, so no purple does not mean no fog.
+- The Kurdistan Region of Iraq overlay (K, off by default) is approximate. It follows Article 143 of the
+  [Iraqi constitution](https://www.constituteproject.org/constitution/Iraq_2005), which keeps the area the regional
+  government administered on 19 March 2003. No official map of that line exists.
 - When one of the public services is down, the maps that use it stop updating.
 - Do not use it for decisions about safety. Follow your national weather service.
 
 ## The older 3D view
 
-An earlier three.js view of Kurdistan with volumetric clouds is on the
+An earlier three.js view of the mountains with volumetric clouds is on the
 [`3d-view`](https://github.com/arkan-leki/OpenEarth/tree/3d-view) branch. Run that branch and
 open `http://localhost:3000/?view=legacy`. It needs a strong graphics card.
 
@@ -177,8 +179,8 @@ open `http://localhost:3000/?view=legacy`. It needs a strong graphics card.
 - **Airports:** [OurAirports](https://ourairports.com/data/) (public domain)
 - **Map:** Esri, Maxar, Natural Earth; borders and coasts close up © [OpenStreetMap](https://www.openstreetmap.org/copyright)
   contributors, © [OpenMapTiles](https://www.openmaptiles.org/), served by [OpenFreeMap](https://openfreemap.org/)
-- **Place names:** Wikidata (CC0)
-- **Districts of Iraq and Syria:** OCHA (CC BY 3.0 IGO)
+- **Place names:** Natural Earth, Wikidata (CC0)
+- **Kurdistan Region of Iraq:** © OpenStreetMap contributors, with districts from OCHA (CC BY 3.0 IGO)
 
 ## License
 

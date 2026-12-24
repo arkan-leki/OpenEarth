@@ -6,7 +6,7 @@ import { TILE, View, latOf, lonOf, picture, steadyFetch } from './satellitePictu
  * short infrared light that water clouds reflect, and is warmer than clouds of ice.
  *
  * Measured on 23 and 24 December 2026 against NASA's own snow map, which has one picture a day:
- * Cloud Phase found nine tenths of the snow of Turkey and Kurdistan, and nearly all it found was right.
+ * Cloud Phase found nine tenths of the snow of eastern Turkey and northern Iraq, and nearly all it found was right.
  * The world picture found eight tenths over North America and East Asia, with one in six wrong.
  */
 const MINUTE = 60_000;
