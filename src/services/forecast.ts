@@ -241,7 +241,27 @@ function readTiff(buf: ArrayBuffer): { cols: number; rows: number; values: Float
 
 const grids = new Map<string, Promise<Float32Array>>();
 const GRIDS_MAX = 60;
-function grid(layer: string, time: number, box: Box): Promise<Float32Array> {
+/** The service blurs a box that starts closer to 180° west than this, or that crosses it. */
+const DATE_LINE = -179.88;
+async function grid(layer: string, time: number, box: Box): Promise<Float32Array> {
+  const { west, east, cols, rows } = box;
+  if (east - west >= 360 || (east <= 180 && west >= DATE_LINE)) return gridPart(layer, time, box);
+  // Each side of the date line on its own, then row by row next to each other.
+  const cell = (east - west) / cols;
+  const left = Math.min(cols, Math.max(0, Math.round((180 - west) / cell)));
+  if (left === cols) return gridPart(layer, time, { ...box, west: Math.max(DATE_LINE, west), east: Math.min(180, east) });
+  const [a, b] = await Promise.all([
+    left > 0 ? gridPart(layer, time, { ...box, east: Math.min(180, west + left * cell), cols: left }) : null,
+    gridPart(layer, time, { ...box, west: Math.max(DATE_LINE, west + left * cell - 360), east: east - 360, cols: cols - left })
+  ]);
+  const both = new Float32Array(cols * rows);
+  for (let row = 0; row < rows; row++) {
+    if (a) both.set(a.subarray(row * left, (row + 1) * left), row * cols);
+    both.set(b.subarray(row * (cols - left), (row + 1) * (cols - left)), row * cols + left);
+  }
+  return both;
+}
+function gridPart(layer: string, time: number, box: Box): Promise<Float32Array> {
   const url =
     `${SERVICE}?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCoverage&COVERAGEID=GDPS_15km_${layer}&SUBSETTINGCRS=EPSG:4326` +
     `&SUBSET=x(${box.west},${box.east})&SUBSET=y(${box.south},${box.north})&SCALESIZE=x(${box.cols}),y(${box.rows})` +
