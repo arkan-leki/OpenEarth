@@ -139,7 +139,7 @@
   "No saved places yet. Tap a city or search for one, then tap the star on its card.": "Aucun lieu enregistré. Touchez une ville ou cherchez-la, puis touchez l'étoile sur sa fiche.",
   "There is room for 20 saved places": "Il y a de la place pour 20 lieux",
   "Rain and storm alerts": "Alertes de pluie et de tempête",
-  "Works while OpenEarth is open, also in another tab. It is a forecast, not an official warning.": "Fonctionne tant qu'OpenEarth est ouvert, même dans un autre onglet. C'est une prévision, pas une alerte officielle.",
+  "Works while Zamin Earth is open, also in another tab. It is a forecast, not an official warning.": "Fonctionne tant qu'Zamin Earth est ouvert, même dans un autre onglet. C'est une prévision, pas une alerte officielle.",
   "Alerts will show on this page only: the browser does not allow notifications": "Les alertes n'apparaîtront que sur cette page : le navigateur n'autorise pas les notifications",
   "{storm} may pass about {amount} away, around {when}": "{storm} pourrait passer à environ {amount}, vers {when}",
   "Thunderstorm possible, {when}": "Orage possible, {when}",
@@ -198,7 +198,7 @@
   "This browser cannot share a location": "Ce navigateur ne peut pas partager la position",
   "Location was not shared": "La position n'a pas été partagée",
   "The map could not start": "La carte n'a pas pu démarrer",
-  "About OpenEarth": "À propos d'OpenEarth",
+  "About Zamin Earth": "À propos d'Zamin Earth",
   "Other forecasts": "Autres prévisions"
  },
  "about": [
@@ -211,7 +211,7 @@
   "colore en cyan la neige au sol sur les cartes satellite ; ce qui reste blanc est nuage. Il faut la lumière du jour ; la nuit, on voit la neige du dernier jour. La neige sous les nuages est invisible.",
   "montre ouragans, typhons et cyclones : trait plein pour le trajet passé, pointillé pour la prévision. Les anneaux sont des vents de plus de 63, 93 et 119 km/h. Données NHC et JTWC via GDACS, toutes les 6 à 12 heures. Suivez les alertes de vos autorités.",
   "est pour les conducteurs et les bateaux. Les avions colorés montrent la visibilité mesurée aux aéroports. Le violet est du brouillard prévu. Plus de la moitié du brouillard y manque : pas de violet ne veut pas dire pas de brouillard. Ce n'est pas un service de sécurité.",
-  "restent dans ce navigateur. Avec les alertes, vous êtes prévenu de la pluie, de la neige, des orages, du vent fort et des cyclones tant qu'OpenEarth est ouvert.",
+  "restent dans ce navigateur. Avec les alertes, vous êtes prévenu de la pluie, de la neige, des orages, du vent fort et des cyclones tant qu'Zamin Earth est ouvert.",
   "montre approximativement le territoire reconnu par l'article 143 de la Constitution irakienne : celui que le gouvernement régional administrait le 19 mars 2003. Il n'existe pas de carte officielle de cette ligne."
  ],
  "cities": {

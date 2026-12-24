@@ -139,7 +139,7 @@
   "No saved places yet. Tap a city or search for one, then tap the star on its card.": "Nog geen bewaarde plaatsen. Tik op een stad of zoek er een, en tik dan op de ster op de kaart.",
   "There is room for 20 saved places": "Er is ruimte voor 20 plaatsen",
   "Rain and storm alerts": "Regen- en stormmeldingen",
-  "Works while OpenEarth is open, also in another tab. It is a forecast, not an official warning.": "Werkt zolang OpenEarth open is, ook in een ander tabblad. Het is een verwachting, geen officiële waarschuwing.",
+  "Works while Zamin Earth is open, also in another tab. It is a forecast, not an official warning.": "Werkt zolang Zamin Earth open is, ook in een ander tabblad. Het is een verwachting, geen officiële waarschuwing.",
   "Alerts will show on this page only: the browser does not allow notifications": "Meldingen verschijnen alleen op deze pagina: de browser staat geen meldingen toe",
   "{storm} may pass about {amount} away, around {when}": "{storm} komt mogelijk op ongeveer {amount} langs, rond {when}",
   "Thunderstorm possible, {when}": "Onweer mogelijk, {when}",
@@ -198,7 +198,7 @@
   "This browser cannot share a location": "Deze browser kan geen locatie delen",
   "Location was not shared": "Locatie is niet gedeeld",
   "The map could not start": "De kaart kon niet starten",
-  "About OpenEarth": "Over OpenEarth",
+  "About Zamin Earth": "Over Zamin Earth",
   "Other forecasts": "Andere verwachtingen"
  },
  "about": [
@@ -211,7 +211,7 @@
   "kleurt liggende sneeuw cyaan op de satellietkaarten; wat wit blijft is wolk. Het heeft daglicht nodig; 's nachts zie je de sneeuw van het laatste daglicht. Sneeuw onder wolken is niet te zien.",
   "toont orkanen, tyfoons en cyclonen: doorgetrokken waar ze waren, gestreept de verwachting. De ringen zijn wind boven 63, 93 en 119 km/u. Gegevens van NHC en JTWC via GDACS, elke 6 tot 12 uur. Volg de waarschuwingen van je eigen overheid.",
   "is voor automobilisten en boten. Gekleurde vliegtuigen tonen het gemeten zicht op luchthavens. Paars is verwachte mist. Meer dan de helft van alle mist ontbreekt: geen paars betekent niet geen mist. Het is geen veiligheidsdienst.",
-  "blijven alleen in deze browser. Met meldingen hoor je van regen, sneeuw, onweer, harde wind en cyclonen zolang OpenEarth open is.",
+  "blijven alleen in deze browser. Met meldingen hoor je van regen, sneeuw, onweer, harde wind en cyclonen zolang Zamin Earth open is.",
   "toont bij benadering het gebied dat artikel 143 van de Iraakse grondwet erkent: wat de regionale regering op 19 maart 2003 bestuurde. Er bestaat geen officiële kaart van deze lijn."
  ],
  "cities": {

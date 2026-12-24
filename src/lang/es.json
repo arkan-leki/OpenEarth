@@ -139,7 +139,7 @@
   "No saved places yet. Tap a city or search for one, then tap the star on its card.": "Aún no hay lugares guardados. Toca una ciudad o búscala y luego toca la estrella de su ficha.",
   "There is room for 20 saved places": "Caben 20 lugares guardados",
   "Rain and storm alerts": "Alertas de lluvia y tormenta",
-  "Works while OpenEarth is open, also in another tab. It is a forecast, not an official warning.": "Funciona mientras OpenEarth está abierto, también en otra pestaña. Es un pronóstico, no un aviso oficial.",
+  "Works while Zamin Earth is open, also in another tab. It is a forecast, not an official warning.": "Funciona mientras Zamin Earth está abierto, también en otra pestaña. Es un pronóstico, no un aviso oficial.",
   "Alerts will show on this page only: the browser does not allow notifications": "Las alertas solo aparecerán en esta página: el navegador no permite notificaciones",
   "{storm} may pass about {amount} away, around {when}": "{storm} puede pasar a unos {amount}, hacia {when}",
   "Thunderstorm possible, {when}": "Posible tormenta eléctrica, {when}",
@@ -198,7 +198,7 @@
   "This browser cannot share a location": "Este navegador no puede compartir la ubicación",
   "Location was not shared": "No se compartió la ubicación",
   "The map could not start": "El mapa no pudo iniciarse",
-  "About OpenEarth": "Acerca de OpenEarth",
+  "About Zamin Earth": "Acerca de Zamin Earth",
   "Other forecasts": "Otros pronósticos"
  },
  "about": [
@@ -211,7 +211,7 @@
   "colorea de cian la nieve del suelo en los mapas de satélite; lo que queda blanco son nubes. Necesita luz de día; de noche muestra la nieve de la última luz. La nieve bajo las nubes no se ve.",
   "muestra huracanes, tifones y ciclones: línea continua por donde pasaron, discontinua el pronóstico. Los anillos son vientos de más de 63, 93 y 119 km/h. Datos de NHC y JTWC a través de GDACS, cada 6 a 12 horas. Sigue los avisos de tus autoridades.",
   "es para conductores y barcos. Los aviones de color muestran la visibilidad medida en aeropuertos. El morado es niebla prevista. Se le escapa más de la mitad de la niebla: sin morado no significa sin niebla. No es un servicio de seguridad.",
-  "se guardan solo en este navegador. Con las alertas sabrás de lluvia, nieve, tormentas, viento fuerte y ciclones mientras OpenEarth esté abierto.",
+  "se guardan solo en este navegador. Con las alertas sabrás de lluvia, nieve, tormentas, viento fuerte y ciclones mientras Zamin Earth esté abierto.",
   "muestra de forma aproximada el territorio que reconoce el artículo 143 de la Constitución iraquí: el que administraba el gobierno regional el 19 de marzo de 2003. No existe un mapa oficial de esa línea."
  ],
  "cities": {

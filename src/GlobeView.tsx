@@ -416,7 +416,7 @@ export const GlobeView: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [view, map]);
   useEffect(() => {
-    document.title = `${mapTitle(map)} | OpenEarth`;
+    document.title = `${mapTitle(map)} | Zamin Earth`;
     document.documentElement.lang = settings.lang;
   }, [map, settings.lang]);
 

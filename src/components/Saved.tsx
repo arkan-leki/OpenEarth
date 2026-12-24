@@ -49,7 +49,7 @@ export const SavedPanel: React.FC<{
           <span className="flex-1 text-start">{t('Rain and storm alerts')}</span>
           <span className={`w-9 h-5 p-0.5 rounded-full flex ${alerts ? 'bg-sky-400 justify-end' : 'bg-white/25'}`}><span className="w-4 h-4 rounded-full bg-white" /></span>
         </button>
-        <p className="pb-1 text-[12px] leading-snug text-white/60">{t('Works while OpenEarth is open, also in another tab. It is a forecast, not an official warning.')}</p>
+        <p className="pb-1 text-[12px] leading-snug text-white/60">{t('Works while Zamin Earth is open, also in another tab. It is a forecast, not an official warning.')}</p>
       </div>
     )}
   </Side>

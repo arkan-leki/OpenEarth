@@ -139,7 +139,7 @@
   "No saved places yet. Tap a city or search for one, then tap the star on its card.": "还没有保存的地点。点击或搜索一个城市,然后点击其卡片上的星标。",
   "There is room for 20 saved places": "最多可保存 20 个地点",
   "Rain and storm alerts": "雨和风暴提醒",
-  "Works while OpenEarth is open, also in another tab. It is a forecast, not an official warning.": "OpenEarth 打开时有效,在其他标签页中也可以。这是预报,不是官方警报。",
+  "Works while Zamin Earth is open, also in another tab. It is a forecast, not an official warning.": "Zamin Earth 打开时有效,在其他标签页中也可以。这是预报,不是官方警报。",
   "Alerts will show on this page only: the browser does not allow notifications": "提醒只会显示在此页面:浏览器不允许通知",
   "{storm} may pass about {amount} away, around {when}": "{storm}可能在{when}前后从约 {amount} 处经过",
   "Thunderstorm possible, {when}": "可能有雷暴,{when}",
@@ -198,7 +198,7 @@
   "This browser cannot share a location": "此浏览器无法共享位置",
   "Location was not shared": "未共享位置",
   "The map could not start": "地图无法启动",
-  "About OpenEarth": "关于 OpenEarth",
+  "About Zamin Earth": "关于 Zamin Earth",
   "Other forecasts": "其他预报"
  },
  "about": [
@@ -211,7 +211,7 @@
   "在卫星地图上把地面积雪染成青色,仍为白色的是云。需要日光;夜间显示最近一次日光下的积雪。云下的雪看不到。",
   "显示飓风、台风和气旋:实线是走过的路径,虚线是预报。圆环是超过 63、93 和 119 公里/小时的风。数据来自 NHC 和 JTWC,经 GDACS 每 6 至 12 小时发布。请遵循当地主管部门的警报。",
   "供司机和船只使用。彩色飞机表示机场测得的能见度,紫色是预报的雾。它会漏掉一半以上的雾:没有紫色不等于没有雾。这不是安全服务。",
-  "只保存在此浏览器中。开启提醒后,只要 OpenEarth 打开,就会告知雨、雪、雷暴、强风和气旋。",
+  "只保存在此浏览器中。开启提醒后,只要 Zamin Earth 打开,就会告知雨、雪、雷暴、强风和气旋。",
   "大致显示伊拉克宪法第 143 条承认的范围,即 2003 年 3 月 19 日地区政府管辖的地方。这条线没有官方地图。"
  ],
  "cities": {

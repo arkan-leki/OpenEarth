@@ -139,7 +139,7 @@
   "No saved places yet. Tap a city or search for one, then tap the star on its card.": "Nessun luogo salvato. Tocca una città o cercala, poi tocca la stella sulla sua scheda.",
   "There is room for 20 saved places": "C'è posto per 20 luoghi",
   "Rain and storm alerts": "Avvisi di pioggia e tempesta",
-  "Works while OpenEarth is open, also in another tab. It is a forecast, not an official warning.": "Funziona finché OpenEarth è aperto, anche in un'altra scheda. È una previsione, non un avviso ufficiale.",
+  "Works while Zamin Earth is open, also in another tab. It is a forecast, not an official warning.": "Funziona finché Zamin Earth è aperto, anche in un'altra scheda. È una previsione, non un avviso ufficiale.",
   "Alerts will show on this page only: the browser does not allow notifications": "Gli avvisi appariranno solo in questa pagina: il browser non consente le notifiche",
   "{storm} may pass about {amount} away, around {when}": "{storm} potrebbe passare a circa {amount}, verso {when}",
   "Thunderstorm possible, {when}": "Possibile temporale, {when}",
@@ -198,7 +198,7 @@
   "This browser cannot share a location": "Questo browser non può condividere la posizione",
   "Location was not shared": "La posizione non è stata condivisa",
   "The map could not start": "La mappa non si è avviata",
-  "About OpenEarth": "Informazioni su OpenEarth",
+  "About Zamin Earth": "Informazioni su Zamin Earth",
   "Other forecasts": "Altre previsioni"
  },
  "about": [
@@ -211,7 +211,7 @@
   "colora di ciano la neve al suolo sulle mappe satellitari; ciò che resta bianco è nube. Serve la luce del giorno; di notte mostra la neve dell'ultima luce. La neve sotto le nubi non si vede.",
   "mostra uragani, tifoni e cicloni: linea continua dove sono passati, tratteggiata la previsione. Gli anelli sono venti oltre 63, 93 e 119 km/h. Dati NHC e JTWC tramite GDACS, ogni 6-12 ore. Segui gli avvisi delle tue autorità.",
   "è per automobilisti e barche. Gli aerei colorati mostrano la visibilità misurata negli aeroporti. Il viola è nebbia prevista. Manca più della metà della nebbia: niente viola non significa niente nebbia. Non è un servizio di sicurezza.",
-  "restano solo in questo browser. Con gli avvisi saprai di pioggia, neve, temporali, vento forte e cicloni finché OpenEarth è aperto.",
+  "restano solo in questo browser. Con gli avvisi saprai di pioggia, neve, temporali, vento forte e cicloni finché Zamin Earth è aperto.",
   "mostra in modo approssimativo il territorio riconosciuto dall'articolo 143 della Costituzione irachena: quello amministrato dal governo regionale il 19 marzo 2003. Non esiste una mappa ufficiale di questa linea."
  ],
  "cities": {

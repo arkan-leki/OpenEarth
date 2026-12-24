@@ -139,7 +139,7 @@
   "No saved places yet. Tap a city or search for one, then tap the star on its card.": "まだ保存した場所がありません。都市をタップまたは検索し、カードの星をタップしてください。",
   "There is room for 20 saved places": "20か所まで保存できます",
   "Rain and storm alerts": "雨と嵐の通知",
-  "Works while OpenEarth is open, also in another tab. It is a forecast, not an official warning.": "OpenEarthを開いている間は、別のタブでも動作します。これは予報で、公式の警報ではありません。",
+  "Works while Zamin Earth is open, also in another tab. It is a forecast, not an official warning.": "Zamin Earthを開いている間は、別のタブでも動作します。これは予報で、公式の警報ではありません。",
   "Alerts will show on this page only: the browser does not allow notifications": "通知はこのページにだけ表示されます:ブラウザーが通知を許可していません",
   "{storm} may pass about {amount} away, around {when}": "{storm}が{when}ごろ、約{amount}の距離を通過する可能性",
   "Thunderstorm possible, {when}": "雷雨の可能性、{when}",
@@ -198,7 +198,7 @@
   "This browser cannot share a location": "このブラウザーは位置情報を共有できません",
   "Location was not shared": "位置情報は共有されませんでした",
   "The map could not start": "地図を開始できませんでした",
-  "About OpenEarth": "OpenEarthについて",
+  "About Zamin Earth": "Zamin Earthについて",
   "Other forecasts": "その他の予報"
  },
  "about": [
@@ -211,7 +211,7 @@
   "は衛星地図で積雪を水色に塗ります。白いままのものは雲です。日中の光が必要で、夜は最後の日中の雪を示します。雲の下の雪は見えません。",
   "はハリケーン、台風、サイクロンを示します。実線は通った道、破線は予報です。輪は時速63、93、119 kmを超える風です。データはNHCとJTWC(GDACS経由、6〜12時間ごと)。お住まいの地域の警報に従ってください。",
   "は運転する人と船のためのものです。色付きの飛行機は空港で測った視程、紫は予報の霧です。霧の半分以上を見逃すため、紫がなくても霧がないとは限りません。安全サービスではありません。",
-  "はこのブラウザーだけに保存されます。通知を入れると、OpenEarthを開いている間、雨、雪、雷雨、強風、熱帯低気圧をお知らせします。",
+  "はこのブラウザーだけに保存されます。通知を入れると、Zamin Earthを開いている間、雨、雪、雷雨、強風、熱帯低気圧をお知らせします。",
   "はイラク憲法第143条が認める範囲、つまり2003年3月19日に地域政府が統治していた地域をおおよそ示します。この線の公式な地図はありません。"
  ],
  "cities": {

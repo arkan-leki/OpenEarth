@@ -139,7 +139,7 @@
   "No saved places yet. Tap a city or search for one, then tap the star on its card.": "Henüz kayıtlı yer yok. Bir şehre dokun veya ara, sonra kartındaki yıldıza dokun.",
   "There is room for 20 saved places": "20 kayıtlı yer için alan var",
   "Rain and storm alerts": "Yağmur ve fırtına uyarıları",
-  "Works while OpenEarth is open, also in another tab. It is a forecast, not an official warning.": "OpenEarth açıkken çalışır, başka sekmede de olsa. Bu bir tahmindir, resmî uyarı değildir.",
+  "Works while Zamin Earth is open, also in another tab. It is a forecast, not an official warning.": "Zamin Earth açıkken çalışır, başka sekmede de olsa. Bu bir tahmindir, resmî uyarı değildir.",
   "Alerts will show on this page only: the browser does not allow notifications": "Uyarılar yalnızca bu sayfada görünecek: tarayıcı bildirimlere izin vermiyor",
   "{storm} may pass about {amount} away, around {when}": "{storm} yaklaşık {amount} uzaktan geçebilir, {when} dolayında",
   "Thunderstorm possible, {when}": "Gök gürültülü fırtına olabilir, {when}",
@@ -198,7 +198,7 @@
   "This browser cannot share a location": "Bu tarayıcı konum paylaşamıyor",
   "Location was not shared": "Konum paylaşılmadı",
   "The map could not start": "Harita başlatılamadı",
-  "About OpenEarth": "OpenEarth Hakkında",
+  "About Zamin Earth": "Zamin Earth Hakkında",
   "Other forecasts": "Diğer tahminler"
  },
  "about": [
@@ -211,7 +211,7 @@
   "uydu haritalarında yerdeki karı camgöbeği renge boyar; beyaz kalan buluttur. Gün ışığı gerekir; gece son gün ışığındaki karı gösterir. Bulut altındaki kar görülemez.",
   "kasırga, tayfun ve siklonları gösterir: düz çizgi geçtiği yol, kesikli çizgi tahmin. Halkalar 63, 93 ve 119 km/sa üzerindeki rüzgârlardır. Veriler GDACS yoluyla NHC ve JTWC'den, 6-12 saatte bir. Kendi yetkililerinin uyarılarını izle.",
   "sürücüler ve tekneler içindir. Renkli uçaklar havalimanlarında ölçülen görüşü gösterir. Mor, tahmin edilen sistir. Sislerin yarıdan fazlasını kaçırır: mor olmaması sis olmadığı anlamına gelmez. Bir güvenlik hizmeti değildir.",
-  "yalnızca bu tarayıcıda tutulur. Uyarılar açıkken, OpenEarth açık olduğu sürece yağmur, kar, fırtına, kuvvetli rüzgâr ve siklonları haber alırsın.",
+  "yalnızca bu tarayıcıda tutulur. Uyarılar açıkken, Zamin Earth açık olduğu sürece yağmur, kar, fırtına, kuvvetli rüzgâr ve siklonları haber alırsın.",
   "Irak Anayasası'nın 143. maddesinin tanıdığı alanı yaklaşık olarak gösterir: bölge hükûmetinin 19 Mart 2003'te yönettiği topraklar. Bu çizginin resmî bir haritası yoktur."
  ],
  "cities": {

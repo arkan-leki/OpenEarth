@@ -139,7 +139,7 @@
   "No saved places yet. Tap a city or search for one, then tap the star on its card.": "아직 저장한 장소가 없습니다. 도시를 누르거나 검색한 다음 카드의 별을 누르세요.",
   "There is room for 20 saved places": "20곳까지 저장할 수 있습니다",
   "Rain and storm alerts": "비와 폭풍 알림",
-  "Works while OpenEarth is open, also in another tab. It is a forecast, not an official warning.": "OpenEarth가 열려 있는 동안 다른 탭에서도 작동합니다. 예보이며 공식 경보가 아닙니다.",
+  "Works while Zamin Earth is open, also in another tab. It is a forecast, not an official warning.": "Zamin Earth가 열려 있는 동안 다른 탭에서도 작동합니다. 예보이며 공식 경보가 아닙니다.",
   "Alerts will show on this page only: the browser does not allow notifications": "알림은 이 페이지에만 표시됩니다: 브라우저가 알림을 허용하지 않습니다",
   "{storm} may pass about {amount} away, around {when}": "{storm}, {when}경 약 {amount} 거리로 지나갈 수 있음",
   "Thunderstorm possible, {when}": "뇌우 가능성, {when}",
@@ -198,7 +198,7 @@
   "This browser cannot share a location": "이 브라우저는 위치를 공유할 수 없습니다",
   "Location was not shared": "위치가 공유되지 않았습니다",
   "The map could not start": "지도를 시작하지 못했습니다",
-  "About OpenEarth": "OpenEarth 정보",
+  "About Zamin Earth": "Zamin Earth 정보",
   "Other forecasts": "기타 예보"
  },
  "about": [
@@ -211,7 +211,7 @@
   ": 위성 지도에서 쌓인 눈을 청록색으로 칠합니다. 하얗게 남은 것은 구름입니다. 낮의 빛이 필요하며 밤에는 마지막 낮의 눈을 보여 줍니다. 구름 아래 눈은 보이지 않습니다.",
   ": 허리케인, 태풍, 사이클론을 보여 줍니다. 실선은 지나온 길, 점선은 예보입니다. 고리는 시속 63, 93, 119 km를 넘는 바람입니다. 자료는 GDACS를 통한 NHC와 JTWC 발표로 6~12시간마다 나옵니다. 해당 지역 당국의 경보를 따르세요.",
   ": 운전자와 선박을 위한 것입니다. 색 비행기는 공항에서 측정한 가시거리, 보라색은 예보된 안개입니다. 안개의 절반 이상을 놓치므로 보라색이 없어도 안개가 있을 수 있습니다. 안전 서비스가 아닙니다.",
-  ": 이 브라우저에만 보관됩니다. 알림을 켜면 OpenEarth가 열려 있는 동안 비, 눈, 뇌우, 강풍, 열대 저기압을 알려 줍니다.",
+  ": 이 브라우저에만 보관됩니다. 알림을 켜면 Zamin Earth가 열려 있는 동안 비, 눈, 뇌우, 강풍, 열대 저기압을 알려 줍니다.",
   ": 이라크 헌법 제143조가 인정하는 지역, 즉 2003년 3월 19일에 지역 정부가 관할하던 곳을 대략 보여 줍니다. 이 선의 공식 지도는 없습니다."
  ],
  "cities": {

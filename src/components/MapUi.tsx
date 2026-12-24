@@ -87,7 +87,7 @@ export const MapMenu: React.FC<{ map: MapId; onMap: (map: MapId) => void }> = ({
           <circle cx="18" cy="18" r="16" fill="none" stroke="#fff" strokeWidth="2" />
         </svg>
         <span className="leading-[1.05] tracking-[0.06em] text-[15px]">
-          <b className="block font-bold">OPEN</b>
+          <b className="block font-bold">ZAMIN</b>
           <span className="block font-medium">EARTH</span>
         </span>
       </div>
@@ -324,11 +324,11 @@ const ABOUT: Array<[string, string]> = [
   ['Snow on the Ground', "colours lying snow bright cyan on the satellite maps, so that what stays white is cloud. It needs daylight: at night it shows the snow of the last daylight. Europe, Africa and the Middle East are seen every 10 minutes, India and Central Asia every 15, and the rest of the world every 3 hours, where some ice cloud can still pass for snow. HD uses NASA's snow map of the same day. Snow under cloud cannot be seen. Switch it on under Map Overlays."],
   ['Tropical Systems', 'shows hurricanes, typhoons and cyclones with their path: solid where they have been, dashed where they are forecast. The pale area is where the centre may go. The coloured rings are winds above 63, 93 and 119 km/h. Tap one for its strength and forecast. The data are the advisories of the US National Hurricane Center and the Joint Typhoon Warning Center, passed on by GDACS every 6 to 12 hours; between them the position is estimated. Follow your own authorities for warnings.'],
   ['Visibility and Fog', 'is for drivers and boats. Coloured planes show how far one can see at airports, measured within the last hour or so. Purple areas are where the Canadian model expects fog; at sea it is often the only guide. It misses more than half of all fog, so no purple does not mean no fog. It is not a safety service: follow road signs and marine warnings.'],
-  ['Saved Places', 'are kept in this browser only. With alerts on, you hear of rain up to 6 hours ahead, and of heavy rain or snow, thunderstorms, strong wind and passing cyclones, while OpenEarth is open.'],
+  ['Saved Places', 'are kept in this browser only. With alerts on, you hear of rain up to 6 hours ahead, and of heavy rain or snow, thunderstorms, strong wind and passing cyclones, while Zamin Earth is open.'],
   ['Kurdistan Region of Iraq', 'has its border drawn as a dashed line, one of the Border Lines. It shows roughly the area that Article 143 of the Iraqi constitution recognises: what the regional government administered on 19 March 2003. No official map of that line exists.']
 ];
 export const AboutPanel: React.FC = () => (
-  <Side title="About OpenEarth">
+  <Side title="About Zamin Earth">
     <div className="px-2 pb-2 text-[13px] leading-relaxed text-white/85 space-y-2.5">
       {ABOUT.map(([name, text], n) => <p key={name}><b>{t(name)}</b> {aboutText(n, text)}</p>)}
       <p dir="ltr" className="text-white/60">Data: EUMETSAT, NASA GIBS, NOAA, JMA, Environment and Climate Change Canada, ECMWF, Copernicus Atmosphere Monitoring Service (CAMS), RainViewer, Open-Meteo, airport reports from Iowa State University (IEM), airports from OurAirports, GDACS. Map: Esri, Maxar, Natural Earth, © OpenStreetMap contributors (OpenMapTiles, OpenFreeMap). Place names: Natural Earth, Wikidata. Kurdistan Region: OpenStreetMap, OCHA (CC BY 3.0 IGO).</p>

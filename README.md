@@ -1,10 +1,10 @@
-# OpenEarth
+# Zamin Earth
 
 A live weather map of the whole world, in the browser. Satellite pictures, radar, rain,
 wind and temperature on one map, in 16 languages. No account, no API key and no server of
 its own.
 
-**[Open the map](https://arkan-leki.github.io/OpenEarth/)**
+**[Open the map](https://arkan-leki.github.io/ZaminEarth/)**
 
 ![Live satellite picture of North America with a large storm over the Atlantic](docs/screenshots/satellite.jpg)
 
@@ -100,8 +100,8 @@ been checked by native speakers; corrections are welcome.
 You need Node.js 20.19 or newer.
 
 ```bash
-git clone https://github.com/arkan-leki/OpenEarth.git
-cd OpenEarth
+git clone https://github.com/arkan-leki/ZaminEarth.git
+cd ZaminEarth
 npm install
 npm run dev      # http://localhost:3000
 ```
@@ -168,7 +168,7 @@ radar pictures are sorted into rain, cloud, fog and dust in background workers.
 ## The older 3D view
 
 An earlier three.js view of the mountains with volumetric clouds is on the
-[`3d-view`](https://github.com/arkan-leki/OpenEarth/tree/3d-view) branch. Run that branch and
+[`3d-view`](https://github.com/arkan-leki/ZaminEarth/tree/3d-view) branch. Run that branch and
 open `http://localhost:3000/?view=legacy`. It needs a strong graphics card.
 
 ## Data credits

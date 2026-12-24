@@ -139,7 +139,7 @@
   "No saved places yet. Tap a city or search for one, then tap the star on its card.": "Noch keine gespeicherten Orte. Tippe auf eine Stadt oder suche sie, dann tippe auf den Stern auf ihrer Karte.",
   "There is room for 20 saved places": "Es ist Platz für 20 gespeicherte Orte",
   "Rain and storm alerts": "Regen- und Sturmwarnungen",
-  "Works while OpenEarth is open, also in another tab. It is a forecast, not an official warning.": "Funktioniert, solange OpenEarth geöffnet ist, auch in einem anderen Tab. Es ist eine Vorhersage, keine amtliche Warnung.",
+  "Works while Zamin Earth is open, also in another tab. It is a forecast, not an official warning.": "Funktioniert, solange Zamin Earth geöffnet ist, auch in einem anderen Tab. Es ist eine Vorhersage, keine amtliche Warnung.",
   "Alerts will show on this page only: the browser does not allow notifications": "Hinweise erscheinen nur auf dieser Seite: Der Browser erlaubt keine Benachrichtigungen",
   "{storm} may pass about {amount} away, around {when}": "{storm} könnte in etwa {amount} Entfernung vorbeiziehen, gegen {when}",
   "Thunderstorm possible, {when}": "Gewitter möglich, {when}",
@@ -198,7 +198,7 @@
   "This browser cannot share a location": "Dieser Browser kann keinen Standort teilen",
   "Location was not shared": "Standort wurde nicht geteilt",
   "The map could not start": "Die Karte konnte nicht starten",
-  "About OpenEarth": "Über OpenEarth",
+  "About Zamin Earth": "Über Zamin Earth",
   "Other forecasts": "Andere Vorhersagen"
  },
  "about": [
@@ -211,7 +211,7 @@
   "färbt liegenden Schnee auf den Satellitenkarten türkis; was weiß bleibt, sind Wolken. Braucht Tageslicht; nachts zeigt es den Schnee vom letzten Tageslicht. Schnee unter Wolken ist nicht sichtbar.",
   "zeigt Hurrikane, Taifune und Zyklone: durchgezogen der bisherige Weg, gestrichelt die Vorhersage. Die Ringe sind Winde über 63, 93 und 119 km/h. Daten von NHC und JTWC über GDACS, alle 6 bis 12 Stunden. Beachte die Warnungen deiner Behörden.",
   "ist für Autofahrer und Boote. Farbige Flugzeuge zeigen die gemessene Sichtweite an Flughäfen. Violett ist vorhergesagter Nebel. Mehr als die Hälfte allen Nebels fehlt darin: Kein Violett heißt nicht kein Nebel. Kein Sicherheitsdienst.",
-  "bleiben nur in diesem Browser. Mit Warnungen hörst du von Regen, Schnee, Gewittern, starkem Wind und Zyklonen, solange OpenEarth geöffnet ist.",
+  "bleiben nur in diesem Browser. Mit Warnungen hörst du von Regen, Schnee, Gewittern, starkem Wind und Zyklonen, solange Zamin Earth geöffnet ist.",
   "zeigt ungefähr das Gebiet, das Artikel 143 der irakischen Verfassung anerkennt: was die Regionalregierung am 19. März 2003 verwaltete. Eine amtliche Karte dieser Linie gibt es nicht."
  ],
  "cities": {

@@ -139,7 +139,7 @@
   "No saved places yet. Tap a city or search for one, then tap the star on its card.": "Ainda não há lugares salvos. Toque em uma cidade ou busque uma, depois toque na estrela da ficha.",
   "There is room for 20 saved places": "Cabem 20 lugares salvos",
   "Rain and storm alerts": "Alertas de chuva e tempestade",
-  "Works while OpenEarth is open, also in another tab. It is a forecast, not an official warning.": "Funciona enquanto o OpenEarth está aberto, mesmo em outra aba. É uma previsão, não um aviso oficial.",
+  "Works while Zamin Earth is open, also in another tab. It is a forecast, not an official warning.": "Funciona enquanto o Zamin Earth está aberto, mesmo em outra aba. É uma previsão, não um aviso oficial.",
   "Alerts will show on this page only: the browser does not allow notifications": "Os alertas aparecerão só nesta página: o navegador não permite notificações",
   "{storm} may pass about {amount} away, around {when}": "{storm} pode passar a cerca de {amount}, por volta de {when}",
   "Thunderstorm possible, {when}": "Possível trovoada, {when}",
@@ -198,7 +198,7 @@
   "This browser cannot share a location": "Este navegador não pode compartilhar a localização",
   "Location was not shared": "A localização não foi compartilhada",
   "The map could not start": "O mapa não pôde iniciar",
-  "About OpenEarth": "Sobre o OpenEarth",
+  "About Zamin Earth": "Sobre o Zamin Earth",
   "Other forecasts": "Outras previsões"
  },
  "about": [
@@ -211,7 +211,7 @@
   "colore de ciano a neve no solo nos mapas de satélite; o que fica branco é nuvem. Precisa de luz do dia; à noite mostra a neve da última luz. Neve sob nuvens não pode ser vista.",
   "mostra furacões, tufões e ciclones: linha contínua por onde passaram, tracejada a previsão. Os anéis são ventos acima de 63, 93 e 119 km/h. Dados do NHC e JTWC via GDACS, a cada 6 a 12 horas. Siga os avisos das autoridades.",
   "é para motoristas e barcos. Aviões coloridos mostram a visibilidade medida nos aeroportos. Roxo é nevoeiro previsto. Mais da metade do nevoeiro fica de fora: sem roxo não significa sem nevoeiro. Não é um serviço de segurança.",
-  "ficam só neste navegador. Com os alertas você sabe de chuva, neve, trovoadas, vento forte e ciclones enquanto o OpenEarth está aberto.",
+  "ficam só neste navegador. Com os alertas você sabe de chuva, neve, trovoadas, vento forte e ciclones enquanto o Zamin Earth está aberto.",
   "mostra de forma aproximada o território reconhecido pelo artigo 143 da Constituição iraquiana: o que o governo regional administrava em 19 de março de 2003. Não existe mapa oficial dessa linha."
  ],
  "cities": {
