@@ -319,7 +319,7 @@ export const GlobeView: React.FC = () => {
   }, []);
 
   return (
-    <div className={`fixed inset-0 overflow-hidden bg-[#0b1a2c] text-white select-none ${settings.opaque ? 'oe-solid' : ''}`}>
+    <div className={`fixed inset-0 overflow-hidden ${settings.globe ? 'bg-[#03050a]' : 'bg-[#0b1a2c]'} text-white select-none ${settings.opaque ? 'oe-solid' : ''}`}>
       <React.Suspense fallback={null}>
         <WeatherMap
           start={start}

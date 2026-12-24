@@ -41,6 +41,8 @@ humidity, dew point and wet bulb.
   air quality and days with possible dust.
 - **Search** for a place or a tropical storm, in Latin or Arabic script.
 - **Day and night:** the night side darkens, with city lights on the satellite, radar and rain maps.
+- **Air and Moon:** the globe has the thin blue glow of the atmosphere, brighter on the day side, and
+  the Moon in its real direction and phase. It is drawn smaller and much nearer than it is, to fit on the screen.
 - **Satellite orbits:** the nine satellites these maps are made from, live above the place where each
   one is, and the space station (ISS) with NASA's live video. Tap one for its job, height and speed.
   Orbit records from CelesTrak; the video plays from YouTube, only when asked for.
@@ -115,6 +117,7 @@ radar pictures are sorted into rain, cloud, fog and dust in background workers.
 | `src/services/ecmwf.ts`, `joinedRain.ts` | Rain & Clouds |
 | `src/services/forecast.ts` | Wind, temperature, humidity, pressure |
 | `src/services/orbits.ts` | Satellite positions and paths |
+| `src/services/space.ts` | The glow of the air around the globe, and the Moon |
 | `src/components/StationVideo.tsx` | Live video from the space station; the stream addresses are at the top |
 | `src/services/places.ts`, `i18n.ts` | Cities, search, languages |
 | `public/data/` | Coastlines, borders, place names |

@@ -17,6 +17,7 @@ import { rainReady, rainSourceAt, RainSource } from '../services/rainTiles';
 import { City, Place, cityName, dataUrl, loadCities } from '../services/places';
 import { Lang, direction, isRtl, t as tr } from '../services/i18n';
 import type { Orbiter } from '../services/orbits';
+import { startSpace } from '../services/space';
 import { startWind } from '../services/windParticles';
 
 maplibregl.setWorkerUrl(workerUrl);
@@ -400,6 +401,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
   const { start, map: mode, time, latest, day, overlays, settings, measuring, upcoming } = props;
   const box = useRef<HTMLDivElement>(null);
   const windCanvas = useRef<HTMLCanvasElement>(null);
+  const spaceCanvas = useRef<HTMLCanvasElement>(null);
   const call = useRef(props);
   call.current = props;
   const [map, setMap] = useState<maplibregl.Map | null>(null);
@@ -411,7 +413,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
   /** The satellite whose details are open. */
   const [picked, setPicked] = useState<number | null>(null);
   // The moment on the map when the visitor went to one, otherwise this very moment.
-  const orbitTime = latest ? null : time;
+  const orbitTime = latest || mode === 'hd' ? null : time;
   const orbitMoment = useRef(orbitTime);
   orbitMoment.current = orbitTime;
   const redraw = useRef(() => {});
@@ -528,6 +530,10 @@ export const WeatherMap: React.FC<Props> = (props) => {
   useEffect(() => {
     map?.setProjection({ type: settings.globe ? 'globe' : 'mercator' });
   }, [map, settings.globe]);
+  useEffect(() => {
+    if (!map || !settings.globe || !spaceCanvas.current) return;
+    return startSpace(map, spaceCanvas.current, orbitTime);
+  }, [map, settings.globe, orbitTime]);
 
   // ---- Ground --------------------------------------------------------------------------------
   const forecast = isForecast(mode) ? mode : null;
@@ -927,6 +933,7 @@ export const WeatherMap: React.FC<Props> = (props) => {
   return (
     <div className="absolute inset-0">
       <div ref={box} className="w-full h-full" />
+      <canvas ref={spaceCanvas} className="absolute inset-0 w-full h-full pointer-events-none" />
       <canvas ref={windCanvas} className="absolute inset-0 w-full h-full pointer-events-none" />
       {overlays.has('crosshair') && (
         <div className="absolute inset-0 pointer-events-none">
